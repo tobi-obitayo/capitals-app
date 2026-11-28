@@ -111,6 +111,61 @@ describe("name the capital quiz",()=>{
   });
 });
 
+describe("name the capital quiz: map frame",()=>{
+  const savedMap=()=>JSON.parse(localStorage.getItem("capitals.prefs.v1")||"{}").quizMap;
+
+  it("desktop: shows the map and legend, the Map toggle hides it and the choice is remembered",()=>{
+    render(<App/>);
+    openNorthAmericaQuiz("Name the capital");
+    click(/Start quiz/);
+    expect(document.querySelector(".modal #mini")).toBeTruthy();
+    expect(document.querySelector(".modal .mlegend")!.textContent).toMatch(/Correct.*Missed.*Current/);
+    const toggle=screen.getByRole("button",{name:"Map"});
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(toggle);
+    expect(document.querySelector(".modal #mini")).toBeNull();
+    expect(screen.getByRole("button",{name:"Map"}).getAttribute("aria-pressed")).toBe("false");
+    expect(savedMap()).toBe(false);
+    // typing still works with the map hidden
+    const country=document.querySelector(".q h3")!.textContent!;
+    const input=screen.getByPlaceholderText("Type the capital…") as HTMLInputElement;
+    fireEvent.change(input,{target:{value:dataByName[country].c}});
+    fireEvent.submit(input.closest("form")!);
+    expect(document.querySelector(".fb.ok")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button",{name:"Map"}));
+    expect(document.querySelector(".modal #mini")).toBeTruthy();
+    expect(savedMap()).toBe(true);
+  });
+
+  it("desktop: a remembered 'off' starts the next quiz without the map",()=>{
+    localStorage.setItem("capitals.prefs.v1",JSON.stringify({quizMap:false}));
+    render(<App/>);
+    openNorthAmericaQuiz("Name the capital");
+    click(/Start quiz/);
+    expect(document.querySelector(".modal #mini")).toBeNull();
+    expect(screen.getByRole("button",{name:"Map"}).getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("phones: no map and no toggle",()=>{
+    const desktop=window.matchMedia;
+    window.matchMedia=((q:string)=>({
+      matches:/max-width:\s*900px/.test(q),media:q,addEventListener(){},removeEventListener(){},
+      addListener(){},removeListener(){},onchange:null,dispatchEvent:()=>false,
+    })) as any;
+    try{
+      render(<App/>);
+      fireEvent.keyDown(window,{key:"4"});
+      click("Settings");
+      click("Quiz");
+      click("Name the capital");
+      fireEvent.click(screen.getAllByRole("button",{name:/Start quiz/})[0]);
+      expect(screen.getByPlaceholderText("Type the capital…")).toBeTruthy();
+      expect(document.querySelector(".modal #mini")).toBeNull();
+      expect(screen.queryByRole("button",{name:"Map"})).toBeNull();
+    }finally{window.matchMedia=desktop}
+  });
+});
+
 describe("auto-check (spell check off)",()=>{
   const fake=()=>vi.useFakeTimers({toFake:["setInterval","clearInterval","setTimeout","clearTimeout","performance","Date"]});
   const typeIn=(v:string)=>fireEvent.change(screen.getByPlaceholderText(/Type the/) as HTMLInputElement,{target:{value:v}});

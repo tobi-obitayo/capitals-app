@@ -188,6 +188,7 @@ export default function App(){
       )}
       {overlay?.t==="capital"&&(
         <CapitalQuiz key={overlay.run} cn={overlay.cn} cfg={overlay.cfg} items={overlay.items}
+          showMap={prefs.quizMap} onShowMap={v=>setPrefs({...prefs,quizMap:v})}
           onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result})}
           onExit={()=>setOverlay({t:"drill",cn:overlay.cn})}/>
       )}

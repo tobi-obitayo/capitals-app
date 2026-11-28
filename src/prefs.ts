@@ -7,9 +7,11 @@ export interface Prefs{
   dir:"c2k"|"k2c";
   batch:string;
   cfg:QuizCfg;
+  /** name-the-capital quiz: show the map frame (desktop only) */
+  quizMap:boolean;
 }
 const KEY="capitals.prefs.v1";
-const DEFAULT:Prefs={tab:"learn",mi:0,dir:"c2k",batch:"all",cfg:DEFAULT_CFG};
+const DEFAULT:Prefs={tab:"learn",mi:0,dir:"c2k",batch:"all",cfg:DEFAULT_CFG,quizMap:true};
 
 export function loadPrefs():Prefs{
   try{

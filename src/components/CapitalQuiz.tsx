@@ -3,19 +3,40 @@ import type {Country,Scope} from "../data";
 import {record} from "../progress";
 import {useQuizClock,type ItemResult,type QuizCfg,type QuizClock,type QuizResult} from "../quiz";
 import {AUTO_ADVANCE_MS,autoMatches,checkAnswer,shuffle} from "../util";
+import {MapIcon} from "lucide-react";
+import {BAD_FILL,NAVY,OK_FILL} from "../map/palette";
+import {DrillMap} from "./DrillMap";
 import {ModalShell} from "./ModalShell";
 import {ClockPill} from "./ui";
+import {Button} from "./ui/button";
+
+const MOBILE_MQ="(max-width:900px)";
+
+function useMobile(){
+  const [m,setM]=useState(()=>typeof matchMedia==="function"&&matchMedia(MOBILE_MQ).matches);
+  useEffect(()=>{
+    const mq=matchMedia(MOBILE_MQ),sync=()=>setM(mq.matches);
+    sync();mq.addEventListener("change",sync);
+    return()=>mq.removeEventListener("change",sync);
+  },[]);
+  return m;
+}
 
 interface Props{
   cn:Scope;
   cfg:QuizCfg;
   items:Country[];
+  /** desktop map frame on/off (remembered) */
+  showMap:boolean;
+  onShowMap:(v:boolean)=>void;
   onFinish:(r:QuizResult)=>void;
   onExit:()=>void;
 }
 
-/** Timed "type the capital" quiz. No map — typing is hard enough on a phone. */
-export function CapitalQuiz({cn,cfg,items,onFinish,onExit}:Props){
+/** Timed "type the capital" quiz. The map frame is desktop only: on phones typing needs the room. */
+export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Props){
+  const mobile=useMobile();
+  const mapOn=showMap&&!mobile;
   const [order]=useState(()=>shuffle(items));
   const [i,setI]=useState(0);
   const [,force]=useReducer((n:number)=>n+1,0);
@@ -100,10 +121,30 @@ export function CapitalQuiz({cn,cfg,items,onFinish,onExit}:Props){
     return()=>window.removeEventListener("keydown",onKey);
   });
 
+  const fill=(n:string)=>{
+    const r=res.current[n];
+    return r?(r.status==="ok"?OK_FILL:r.status==="bad"?BAD_FILL:"#FFFFFF"):"#FFFFFF";
+  };
+  const toggleMap=()=>{onShowMap(!showMap);requestAnimationFrame(()=>keepTyping(false))};
+
   return(
-    <ModalShell title={`${cn} · Name the capital`} dismissible={false} hideMap
+    <ModalShell title={`${cn} · Name the capital`} dismissible={false} hideMap={!mapOn}
       sub={cfg.spell?"Spell check on":"Spell check off · checks as you type"} onClose={onExit}
-      right={null}>
+      headExtra={!mobile&&(
+        <Button type="button" variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}
+          onMouseDown={e=>e.preventDefault()}>
+          <MapIcon/>Map
+        </Button>
+      )}
+      right={mapOn&&(
+        <DrillMap cn={cn} fill={fill} hl={q?.k??null} showLegend>
+          <div className="mlegend">
+            <span><i className="sw" style={{background:OK_FILL}}/>Correct</span>
+            <span><i className="sw" style={{background:BAD_FILL}}/>Missed</span>
+            <span><i className="sw" style={{background:NAVY}}/>Current</span>
+          </div>
+        </DrillMap>
+      )}>
       <div className="run-top">
         <div className="prog"><i style={{width:`${i/order.length*100}%`}}/></div>
         <span className="count">{i+1} / {order.length}</span>
