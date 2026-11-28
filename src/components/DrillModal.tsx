@@ -404,14 +404,14 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
                     {opts.map((o,n)=>{
                       const done=sel!==null,right=done&&o===answerOf(q),wrong=done&&sel===o&&o!==answerOf(q);
                       return(
-                        <button key={o} className={"opt"+(right?" right":"")+(wrong?" wrong":"")} disabled={done} onClick={()=>choose(o)}>
+                        <button key={o} className={"opt"+(right?" correct":"")+(wrong?" wrong":"")} disabled={done} onClick={()=>choose(o)}>
                           <span className="n">{n+1}</span>{o}
                         </button>
                       );
                     })}
                   </div>
                 )}
-                {sel!==null&&<button className="btn" autoFocus style={{marginTop:12}} onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>}
+                {sel!==null&&<button className="btn" ref={el=>el?.focus({preventScroll:true})} style={{marginTop:12}} onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>}
               </>
             )}
 

@@ -240,7 +240,7 @@ select:focus{outline:2px solid var(--navy);outline-offset:0}
 .opt{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);background:#fff;border-radius:11px;padding:15px 14px;font-size:15px;font-weight:500;min-height:48px}
 .opt:hover:not(:disabled){border-color:var(--navy);background:var(--soft)}
 .opt .n{color:var(--faint);font-weight:600;font-size:13px}
-.opt.right{border-color:var(--ok);background:var(--ok-soft)}
+.opt.correct{border-color:var(--ok);background:var(--ok-soft)}
 .opt.wrong{border-color:var(--bad);background:var(--bad-soft)}
 .opt:disabled{cursor:default}
 input[type=text]{width:100%;font:inherit;font-size:18px;padding:14px 16px;border:1px solid var(--line);border-radius:11px}
