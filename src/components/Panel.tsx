@@ -3,7 +3,7 @@ import {toast} from "sonner";
 import {ArrowUpRightIcon,CoffeeIcon} from "lucide-react";
 import {CONT_NAMES,type ContinentName} from "../data";
 import {currentCode,restoreCode} from "../backup";
-import {overall,stats,useProgress} from "../progress";
+import {overall,stats,useProgress,type Topic} from "../progress";
 import {CROSS,SET_INFO,updateSettings,useSettings,type CountrySet} from "../sets";
 import {useWorldUnlocked} from "../unlock";
 import {BottomDrawer} from "./Drawer";
@@ -24,7 +24,8 @@ type View="progress"|"settings";
 const TABS:{value:View;label:string}[]=[{value:"progress",label:"Progress"},{value:"settings",label:"Settings"}];
 
 interface SharedProps{
-  onOpen:(cn:ContinentName)=>void;
+  /** open a continent's drill; `topic` is the Capitals / Flags view the player was looking at */
+  onOpen:(cn:ContinentName,topic?:Topic)=>void;
   onHover:(cn:ContinentName|null)=>void;
 }
 
@@ -44,15 +45,20 @@ const Bar=({mastered,learning,total}:{mastered:number;learning:number;total:numb
 /** one number, one bar; the rules of mastery live in the (i) next to the title */
 const ProgressInfo=()=>(
   <InfoPopover label="How progress works">
-    <p>Darker continents on the map are ones you know better.</p>
+    <p>Darker continents on the map are ones you know better. Capitals and flags are tracked separately, and the map shows your capitals.</p>
     <p className="mt-2">Each correct answer moves a country up a step and each miss moves it back one. Two steps up and it is mastered. Progress is saved in this browser.</p>
   </InfoPopover>
 );
 
 function ProgressBody({onOpen,onHover}:SharedProps){
-  const o=overall();
+  const [topic,setTopic]=useState<Topic>("capitals");
+  const o=overall(topic);
   return(
     <>
+      <div className="mb-3">
+        <Seg full label="Capitals or flags" value={topic} onChange={setTopic}
+          options={[{value:"capitals" as Topic,label:"Capitals"},{value:"flags" as Topic,label:"Flags"}]}/>
+      </div>
       <div className="p-hero">
         <div className="p-big">{o.mastered}<span> / {o.total} mastered</span><ProgressInfo/></div>
         <span className="p-learning"><i aria-hidden="true"/>{o.learning} learning</span>
@@ -60,9 +66,9 @@ function ProgressBody({onOpen,onHover}:SharedProps){
       <Bar mastered={o.mastered} learning={o.learning} total={o.total}/>
       <div className="p-sec" style={{marginTop:14,paddingTop:6}}>
         {CONT_NAMES.map(cn=>{
-          const s=stats(cn);
+          const s=stats(cn,topic);
           return(
-            <button key={cn} type="button" className="p-row" onClick={()=>onOpen(cn)}
+            <button key={cn} type="button" className="p-row" onClick={()=>onOpen(cn,topic)}
               onMouseEnter={()=>onHover(cn)} onMouseLeave={()=>onHover(null)}>
               <span className="nm">{cn}</span><span className="ct">{s.mastered} / {s.total}</span>
               <Bar mastered={s.mastered} learning={s.learning} total={s.total}/>

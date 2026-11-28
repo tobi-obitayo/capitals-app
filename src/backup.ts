@@ -11,9 +11,13 @@ import {unlockWorld,worldUnlocked} from "./unlock";
  * Countries are identified by a 22-bit hash of their name instead of a list position, so adding or
  * reordering countries later never scrambles old codes (tests/backup.test.ts guards against hash collisions).
  * A pasted code is untrusted input: strict prefix, size cap, checksum, and only known countries with levels 1-3 are applied.
+ *
+ * Flag progress has its own code in the same layout with the prefix FLG1-. When there is any, it follows the capitals
+ * code after a "." (a character base64url never uses), so there is still one line to copy: CAP1-...FLG1-...
  */
 const PREFIX="CAP1-";
-const MAX_CHARS=2000;                       // a full code for 202 countries is ~810 characters
+const FLAG_PREFIX="FLG1-";
+const MAX_CHARS=2000;                       // a full code for 202 countries is ~810 characters (1,630 with flags)
 const FLAG_WORLD=1;
 
 const fnv=(s:string)=>{
@@ -36,11 +40,15 @@ const fromB64=(s:string):number[]|null=>{
   }catch{return null}
 };
 
-export interface Backup{levels:Map<string,number>;world:boolean}
+export interface Backup{levels:Map<string,number>;world:boolean;/** flag levels, from the FLG1 part of a code */flagLevels:Map<string,number>}
 
 /** pure: turn levels into a code */
-export function encodeBackup(levelOf:(country:string)=>number,world:boolean):string{
-  const bytes:number[]=[world?FLAG_WORLD:0];
+export const encodeBackup=(levelOf:(country:string)=>number,world:boolean):string=>encodeWith(PREFIX,levelOf,world?FLAG_WORLD:0);
+/** pure: the same for flag levels */
+export const encodeFlagBackup=(levelOf:(country:string)=>number):string=>encodeWith(FLAG_PREFIX,levelOf,0);
+
+function encodeWith(prefix:string,levelOf:(country:string)=>number,first:number):string{
+  const bytes:number[]=[first];
   for(const d of ALL){
     const l=Math.min(3,Math.max(0,Math.floor(levelOf(d.k)||0)));
     if(!l)continue;
@@ -49,7 +57,7 @@ export function encodeBackup(levelOf:(country:string)=>number,world:boolean):str
   }
   const c=checksum(bytes);
   bytes.push(c>>>8,c&255);
-  return PREFIX+toB64(bytes);
+  return prefix+toB64(bytes);
 }
 
 export type DecodeResult={ok:true;backup:Backup;skipped:number}|{ok:false;error:string};
@@ -57,15 +65,13 @@ const BAD="That does not look like a Learn Capitals code. Copy it again in full.
 
 const byId=new Map(ALL.map(d=>[countryId(d.k),d.k]));
 
-/** pure: read a code, never throws */
-export function decodeBackup(text:string):DecodeResult{
-  const t=text.replace(/\s+/g,"");
-  if(!t)return{ok:false,error:"Paste a code first."};
-  if(t.length>MAX_CHARS||!t.startsWith(PREFIX)||!/^[A-Za-z0-9_-]+$/.test(t.slice(PREFIX.length)))return{ok:false,error:BAD};
-  const b=fromB64(t.slice(PREFIX.length));
-  if(!b||b.length<3||(b.length-3)%3!==0||(b.length-3)/3>ALL.length)return{ok:false,error:BAD};
+/** one part of a code: strict prefix, shape, checksum; levels for known countries only */
+function decodeOne(t:string,prefix:string):{levels:Map<string,number>;world:boolean;skipped:number}|string{
+  if(!t.startsWith(prefix)||!/^[A-Za-z0-9_-]+$/.test(t.slice(prefix.length)))return BAD;
+  const b=fromB64(t.slice(prefix.length));
+  if(!b||b.length<3||(b.length-3)%3!==0||(b.length-3)/3>ALL.length)return BAD;
   const body=b.slice(0,-2),want=(b[b.length-2]<<8)|b[b.length-1];
-  if(checksum(body)!==want)return{ok:false,error:"The code is damaged or cut short. Copy it again in full."};
+  if(checksum(body)!==want)return"The code is damaged or cut short. Copy it again in full.";
   const levels=new Map<string,number>();
   let skipped=0;
   for(let i=1;i<body.length;i+=3){
@@ -74,17 +80,41 @@ export function decodeBackup(text:string):DecodeResult{
     if(!name||!l){skipped++;continue}
     levels.set(name,Math.max(l,levels.get(name)??0));
   }
-  return{ok:true,backup:{levels,world:(body[0]&FLAG_WORLD)!==0},skipped};
+  return{levels,world:(body[0]&FLAG_WORLD)!==0,skipped};
 }
 
-/** the code for what is saved in this browser right now */
-export const currentCode=()=>encodeBackup(lvl,worldUnlocked());
+/** pure: read a code, never throws */
+export function decodeBackup(text:string):DecodeResult{
+  const t=text.replace(/\s+/g,"");
+  if(!t)return{ok:false,error:"Paste a code first."};
+  if(t.length>MAX_CHARS)return{ok:false,error:BAD};
+  const parts=t.split(".");
+  // at most a capitals part, then a flags part
+  if(parts.length>2||(parts.length===2&&!parts[1].startsWith(FLAG_PREFIX)))return{ok:false,error:BAD};
+  const caps=parts[0].startsWith(FLAG_PREFIX)&&parts.length===1?null:decodeOne(parts[0],PREFIX);
+  const flagText=parts.length===2?parts[1]:parts[0].startsWith(FLAG_PREFIX)?parts[0]:null;
+  if(typeof caps==="string")return{ok:false,error:caps};
+  const flags=flagText===null?null:decodeOne(flagText,FLAG_PREFIX);
+  if(typeof flags==="string")return{ok:false,error:flags};
+  return{
+    ok:true,
+    backup:{levels:caps?.levels??new Map(),world:caps?.world??false,flagLevels:flags?.levels??new Map()},
+    skipped:(caps?.skipped??0)+(flags?.skipped??0),
+  };
+}
+
+/** the code for what is saved in this browser right now (capitals, plus the flags part once any flag is started) */
+export function currentCode(){
+  const caps=encodeBackup(lvl,worldUnlocked());
+  const flagLvl=(k:string)=>lvl(k,"flags");
+  return ALL.some(d=>flagLvl(d.k)>0)?caps+"."+encodeFlagBackup(flagLvl):caps;
+}
 
 /** merge a code into this browser. Higher level wins per country, so restoring can never lower progress. */
 export function restoreCode(text:string):{ok:true;updated:number}|{ok:false;error:string}{
   const r=decodeBackup(text);
   if(!r.ok)return r;
-  const updated=mergeProgress(r.backup.levels);
+  const updated=mergeProgress(r.backup.levels)+mergeProgress(r.backup.flagLevels,"flags");
   if(r.backup.world)unlockWorld();
   return{ok:true,updated};
 }

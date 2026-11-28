@@ -1,22 +1,34 @@
-import {DEFAULT_CFG,type QuizCfg} from "./quiz";
+import {DEFAULT_CFG,quizKindFor,type QuizCfg} from "./quiz";
+import type {Topic} from "./progress";
 
 export interface Prefs{
+  /** what the drill modal teaches: capitals or flags */
+  topic:Topic;
   tab:"learn"|"quiz";
   /** 0 flashcards · 1 multiple choice · 2 type it */
   mi:0|1|2;
   dir:"c2k"|"k2c";
+  /** what Learn covers: all, random 10, weakest 10, a region, a set of 10, or one of your own sets (`u:<id>`) */
   batch:string;
+  /** what a quiz covers: every country, or the id of one of your own sets */
+  quizSet:string;
   cfg:QuizCfg;
   /** name-the-capital quiz: show the map frame (desktop only) */
   quizMap:boolean;
 }
 const KEY="capitals.prefs.v1";
-const DEFAULT:Prefs={tab:"learn",mi:0,dir:"c2k",batch:"all",cfg:DEFAULT_CFG,quizMap:true};
+const DEFAULT:Prefs={topic:"capitals",tab:"learn",mi:0,dir:"c2k",batch:"all",quizSet:"all",cfg:DEFAULT_CFG,quizMap:true};
 
 export function loadPrefs():Prefs{
   try{
     const raw=JSON.parse(localStorage.getItem(KEY)||"null");
-    if(raw)return{...DEFAULT,...raw,cfg:{...DEFAULT_CFG,...raw.cfg}};
+    if(raw){
+      const p={...DEFAULT,...raw,cfg:{...DEFAULT_CFG,...raw.cfg}};
+      if(p.topic!=="capitals"&&p.topic!=="flags")p.topic="capitals";
+      // the flag quiz belongs to the flags topic only
+      p.cfg.kind=quizKindFor(p.topic,p.cfg.kind);
+      return p;
+    }
   }catch{/* ignore */}
   return DEFAULT;
 }

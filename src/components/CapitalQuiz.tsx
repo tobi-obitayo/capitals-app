@@ -4,6 +4,8 @@ import {record} from "../progress";
 import {useQuizClock,type ItemResult,type QuizCfg,type QuizClock,type QuizResult} from "../quiz";
 import {AUTO_ADVANCE_MS,autoMatches,checkAnswer,shuffle} from "../util";
 import {MapIcon} from "lucide-react";
+import {preloadFlags} from "../flags";
+import {FlagImg} from "./FlagImg";
 import {BAD_FILL,NAVY,OK_FILL} from "../map/palette";
 import {DrillMap} from "./DrillMap";
 import {ModalShell} from "./ModalShell";
@@ -33,9 +35,16 @@ interface Props{
   onExit:()=>void;
 }
 
-/** Timed "type the capital" quiz. The map frame is desktop only: on phones typing needs the room. */
+/**
+ * Timed "type the answer" quiz: the capital of a country, or the country a flag belongs to (cfg.kind "flag").
+ * The map frame is desktop only: on phones typing needs the room.
+ */
 export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Props){
   const mobile=useMobile();
+  const flags=cfg.kind==="flag";
+  const topic=flags?"flags":"capitals";
+  /** the names that count as right */
+  const acceptedFor=(c:Country)=>flags?[c.k,...c.ak]:[c.c,...c.ac];
   const mapOn=showMap&&!mobile;
   const [order]=useState(()=>shuffle(items));
   const [i,setI]=useState(0);
@@ -60,6 +69,7 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
   };
 
   const q=order[i] as Country|undefined;
+  const answer=q?(flags?q.k:q.c):"";
   const okCount=Object.values(res.current).filter(r=>r.status==="ok").length;
 
   /** keep the soft keyboard up across correct answers */
@@ -74,21 +84,21 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
   const grade=()=>{
     if(!q||fb||finished.current)return;
     const typed=inputRef.current?.value??"";
-    const r=checkAnswer([q.c,...q.ac],typed,cfg.spell);
+    const r=checkAnswer(acceptedFor(q),typed,cfg.spell);
     if(r.empty)return;
     res.current[q.k]={k:q.k,status:r.ok?"ok":"bad",attempts:1,typed:typed.trim()};
-    record(q.k,r.ok);
+    record(q.k,r.ok,topic);
     setFb({ok:r.ok,close:r.close,skipped:false});
   };
   const submit=(e:React.FormEvent)=>{e.preventDefault();if(fb){next();return}grade()};
   /** spell check off: accept the moment the typed text is exactly right */
   const onTyping=(e:React.ChangeEvent<HTMLInputElement>)=>{
-    if(q&&!cfg.spell&&!fb&&autoMatches([q.c,...q.ac],e.target.value))grade();
+    if(q&&!cfg.spell&&!fb&&autoMatches(acceptedFor(q),e.target.value))grade();
   };
   const skip=()=>{
     if(!q||fb||finished.current)return;
     res.current[q.k]={k:q.k,status:"bad",attempts:0,typed:""};
-    record(q.k,false);
+    record(q.k,false,topic);
     setFb({ok:false,close:false,skipped:true});
   };
   const next=()=>{
@@ -111,6 +121,9 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
     if(!fb)keepTyping(false);
   },[i,fb]);
 
+  // flags: have the next few downloaded and decoded before they come up
+  useEffect(()=>{if(flags)preloadFlags(order.slice(i+1),4)},[flags,order,i]);
+
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
       if(e.metaKey||e.ctrlKey||e.altKey)return;
@@ -128,7 +141,7 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
   const toggleMap=()=>{onShowMap(!showMap);requestAnimationFrame(()=>keepTyping(false))};
 
   return(
-    <ModalShell title={`${cn} · Name the capital`} dismissible={false} hideMap={!mapOn}
+    <ModalShell title={`${cn} · ${flags?"Name the flag":"Name the capital"}`} dismissible={false} hideMap={!mapOn}
       sub={cfg.spell?"Spell check on":"Spell check off · checks as you type"} onClose={onExit}
       headExtra={!mobile&&(
         <Button type="button" variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}
@@ -137,7 +150,7 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
         </Button>
       )}
       right={mapOn&&(
-        <DrillMap cn={cn} fill={fill} hl={q?.k??null} showLegend>
+        <DrillMap cn={cn} fill={fill} hl={flags&&!fb?null:q?.k??null} showLegend>
           <div className="mlegend">
             <span><i className="sw" style={{background:OK_FILL}}/>Correct</span>
             <span><i className="sw" style={{background:BAD_FILL}}/>Missed</span>
@@ -157,19 +170,29 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
       {q&&(
         <>
           <div className="q">
-            <div className="kind">Capital of</div>
-            <h3>{q.k}</h3>
+            {flags?(
+              <>
+                <div className="kind">Which country's flag is this?</div>
+                <FlagImg key={q.k} k={q.k} priority alt="The flag to identify"
+                  className="mx-auto mt-3 w-[min(100%,420px,calc(var(--vvh,100dvh)*.6_-_130px))]"/>
+              </>
+            ):(
+              <>
+                <div className="kind">Capital of</div>
+                <h3>{q.k}</h3>
+              </>
+            )}
           </div>
           <form className="stack" onSubmit={submit}>
-            <input ref={inputRef} type="text" readOnly={!!fb&&!fb.ok} placeholder="Type the capital…"
+            <input ref={inputRef} type="text" readOnly={!!fb&&!fb.ok} placeholder={flags?"Type the country…":"Type the capital…"}
               autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="next"
               inputMode="text" onChange={onTyping}
               onKeyDown={e=>{if(fb&&e.key==="Enter"){e.preventDefault();if(e.nativeEvent.isComposing||e.keyCode===229)return;next()}}}/>
             {fb&&(
               <div className={"fb "+(fb.ok?"ok":"bad")}>
                 {fb.ok
-                  ?(fb.close?<>Close enough. It's spelled <b>{q.c}</b></>:"Correct!")
-                  :<>{fb.skipped?"Skipped. ":""}The answer is <b>{q.c}</b></>}
+                  ?(fb.close?<>Close enough. It's spelled <b>{answer}</b></>:"Correct!")
+                  :<>{fb.skipped?"Skipped. ":""}The answer is <b>{answer}</b></>}
               </div>
             )}
             {fb

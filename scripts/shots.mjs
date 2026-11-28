@@ -115,6 +115,63 @@ async function main(){
     await ctx.close();
   }
 
+  // --- flags: topic switch, flag card, flag grid, flag quiz with the keyboard up ---
+  const openFlagsDrill=async page=>{
+    await openAfricaDrill(page);
+    await page.keyboard.press("1");
+    await page.waitForSelector(".modal");
+    await pause(1200);
+    await page.getByRole("button",{name:"Flags",exact:true}).click();
+    await pause(400);
+  };
+  const openSettings=async page=>{
+    await page.getByRole("button",{name:"Settings",exact:true}).click();
+    await pause(700);
+  };
+  const closeSettings=async page=>{
+    await page.mouse.click(195,20);
+    await pause(500);
+  };
+  {
+    const {ctx,page}=await newPage();
+    await openFlagsDrill(page);
+    await shot(page,"08-flag-setup","Flags topic on the continent map (switch top left)");
+    await openSettings(page);
+    await page.getByRole("button",{name:"Multiple choice",exact:true}).click();
+    await closeSettings(page);
+    await page.locator(".setup-cta .btn").click();
+    await page.waitForSelector("[data-slot=flag] img");
+    await pause(900);
+    await shot(page,"09-flag-choice","Flag to country, multiple choice");
+    await ctx.close();
+  }
+  {
+    const {ctx,page}=await newPage();
+    await openFlagsDrill(page);
+    await openSettings(page);
+    await page.getByRole("button",{name:"Country → Flag",exact:true}).click();
+    await page.getByRole("button",{name:"Multiple choice",exact:true}).click();
+    await closeSettings(page);
+    await page.locator(".setup-cta .btn").click();
+    await page.waitForSelector("[data-slot=flag] img");
+    await pause(900);
+    await shot(page,"10-flag-grid","Country to flag, 2x2 grid of flags");
+    await ctx.close();
+  }
+  {
+    const {ctx,page}=await newPage();
+    await openFlagsDrill(page);
+    await openSettings(page);
+    await page.getByRole("button",{name:"Quiz",exact:true}).click();
+    await closeSettings(page);
+    await page.locator(".setup-cta .btn").click();
+    await page.waitForSelector("input[type=text]");
+    await page.setViewportSize(KEYBOARD_VIEW);
+    await pause(700);
+    await shot(page,"11-flag-quiz-keyboard","Name the flag, keyboard-sized viewport");
+    await ctx.close();
+  }
+
   await browser.close();
   await server.close();
 }

@@ -15,6 +15,10 @@ Runs `npm run shots` (from `capitals-app/`), which opens the app in an iPhone 14
 - `05-find-quiz-zoomed` find the country after zooming
 - `06-capital-quiz-keyboard` name the capital in a keyboard-sized viewport
 - `07-results` results with map
+- `08-flag-setup` Flags topic on the continent map (Capitals / Flags switch top left)
+- `09-flag-choice` flag to country, multiple choice
+- `10-flag-grid` country to flag, 2x2 grid of flags
+- `11-flag-quiz-keyboard` name the flag in a keyboard-sized viewport
 
 ## Workflow
 1. Before changing UI, capture the "before": `npm run shots -- --baseline` (skip if `shots/baseline/` already reflects the current code).

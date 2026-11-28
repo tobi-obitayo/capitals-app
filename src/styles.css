@@ -144,7 +144,7 @@ dialog.modal[open]{display:flex}
   }
   .setup-cta .btn{flex:1;margin:0}
   .setup-cta .setup-gear{flex:none;background:rgba(255,255,255,.96)}
-  .mbody.setup-map .mlegend{bottom:calc(76px + env(safe-area-inset-bottom))}
+  .mbody.setup-map .mlegend{bottom:calc(128px + env(safe-area-inset-bottom))}
 }
 
 /* phone with the keyboard up: tighter spacing so the answer box, Check and Skip / Give up all fit */

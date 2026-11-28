@@ -24,6 +24,8 @@ interface Props{
   onHover?:(name:string|null)=>void;
   /** tap/click on the map (setup: collapse menus) */
   onTap?:()=>void;
+  /** tap/click on a country (set maker); the name is the data name */
+  onPick?:(name:string)=>void;
   /** extra bottom inset so floating CTAs don't cover countries / island boxes */
   bottomPad?:number;
   /** reserve space for the progress legend chip */
@@ -32,7 +34,7 @@ interface Props{
 }
 
 /** continent map used in the drill, quiz and results panes: fills the pane, with boxed insets for tiny islands */
-export function DrillMap({cn,fill,hl,emph=null,onHover,onTap,bottomPad=0,showLegend,children}:Props){
+export function DrillMap({cn,fill,hl,emph=null,onHover,onTap,onPick,bottomPad=0,showLegend,children}:Props){
   const wrap=useRef<HTMLDivElement>(null);
   const cv=useRef<HTMLCanvasElement>(null);
   const world=useWorld50();
@@ -89,8 +91,15 @@ export function DrillMap({cn,fill,hl,emph=null,onHover,onTap,bottomPad=0,showLeg
   const down=(e:React.PointerEvent)=>{tap.current={x:e.clientX,y:e.clientY}};
   const up=(e:React.PointerEvent)=>{
     const t=tap.current;tap.current=null;
-    if(!onTap||!t)return;
-    if(Math.hypot(e.clientX-t.x,e.clientY-t.y)<12)onTap();
+    if(!t||Math.hypot(e.clientX-t.x,e.clientY-t.y)>=12)return;
+    onTap?.();
+    if(onPick){
+      const sc=sceneRef.current?.scene,wd=latest.current.world;
+      if(!sc||!wd)return;
+      const r=wrap.current!.getBoundingClientRect();
+      const n=hitMini(wd,sc,e.clientX-r.left,e.clientY-r.top);
+      if(n)onPick(n);
+    }
   };
 
   return(

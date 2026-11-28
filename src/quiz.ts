@@ -1,7 +1,11 @@
 import {useEffect,useRef,useState,useCallback} from "react";
 import {CONT_NAMES,type ContinentName,type Scope} from "./data";
 
-export type QuizKind="find"|"capital";
+/** find the country on the map, type the capital, or type the country a flag belongs to */
+export type QuizKind="find"|"capital"|"flag";
+/** the flags topic has the flag quiz only; the capitals topic has the other two */
+export const quizKindFor=(topic:"capitals"|"flags",kind:QuizKind):QuizKind=>
+  topic==="flags"?"flag":kind==="flag"?"find":kind;
 
 export interface QuizCfg{
   kind:QuizKind;

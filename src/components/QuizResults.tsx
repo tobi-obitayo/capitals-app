@@ -6,6 +6,7 @@ import {fmtTime} from "../util";
 import {DrillMap} from "./DrillMap";
 import {Seg} from "./ui";
 import {ModalShell} from "./ModalShell";
+import {FlagImg} from "./FlagImg";
 
 interface Props{
   result:QuizResult;
@@ -20,7 +21,7 @@ const REASON={done:"Quiz complete",time:"Time's up",giveup:"You gave up"} as con
 function detail(r:QuizResult,it:ItemResult){
   if(it.status==="ok")return r.cfg.kind==="find"&&it.attempts===0?"First try":"";
   if(it.status==="unseen")return "Not reached";
-  if(r.cfg.kind==="capital")return it.typed?`You typed “${it.typed}”`:"Skipped";
+  if(r.cfg.kind!=="find")return it.typed?`You typed “${it.typed}”`:"Skipped";
   if(it.attempts>0)return `${it.attempts} wrong tap${it.attempts>1?"s":""}`;
   return "Skipped";
 }
@@ -39,7 +40,8 @@ export function QuizResults({result,onRetry,onReview,onSetup,onClose}:Props){
     if(hover?.from==="map")rows.current.get(hover.k)?.scrollIntoView?.({block:"nearest",behavior:"smooth"});
   },[hover]);
   const [tab,setTab]=useState<"missed"|"got">("missed");
-  const kindName=result.cfg.kind==="find"?"Find the country":"Name the capital";
+  const kindName=result.cfg.kind==="find"?"Find the country":result.cfg.kind==="flag"?"Name the flag":"Name the capital";
+  const flags=result.cfg.kind==="flag";
 
   const select=(k:string,from:"list"|"map")=>{
     setHover(h=>h?.k===k&&from==="list"?null:{k,from});
@@ -58,7 +60,8 @@ export function QuizResults({result,onRetry,onReview,onSetup,onClose}:Props){
         onFocus={()=>setHover({k:it.k,from:"list"})}
         onBlur={()=>setHover(h=>h?.k===it.k&&h.from==="list"?null:h)}>
         <span className="mk" aria-label={good?"Correct":"Missed"}>{good?"✓":"✗"}</span>
-        <span className="who"><b>{c.k}</b><span className="cap">{c.c}</span></span>
+        {flags&&<FlagImg k={c.k} alt="" className="w-11 shrink-0 rounded-md"/>}
+        <span className="who"><b>{c.k}</b>{!flags&&<span className="cap">{c.c}</span>}</span>
         <span className="why">{detail(result,it)}</span>
       </li>
     );

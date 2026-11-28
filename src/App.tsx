@@ -1,8 +1,10 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from "react";
-import {CONT_NAMES,WORLD,type ContinentName,type Country,type Scope} from "./data";
+import {CONT_NAMES,WORLD,dataByName,type ContinentName,type Country,type Scope} from "./data";
 import {countriesIn} from "./sets";
+import {withFlags} from "./flags";
 import {worldUnlocked} from "./unlock";
-import type {QuizCfg,QuizResult} from "./quiz";
+import {quizKindFor,type QuizCfg,type QuizResult} from "./quiz";
+import type {Topic} from "./progress";
 import {loadPrefs,savePrefs,type Prefs} from "./prefs";
 import {loadWorld50} from "./geo";
 import {WorldMap,type View} from "./components/WorldMap";
@@ -21,7 +23,7 @@ const MOBILE_MQ="(max-width:900px)";
 type Overlay=
   |null
   |{t:"drill";cn:Scope}
-  |{t:"find"|"capital";cn:Scope;cfg:QuizCfg;items:Country[];run:number}
+  |{t:"find"|"capital"|"flag";cn:Scope;cfg:QuizCfg;items:Country[];run:number}
   |{t:"results";cn:Scope;result:QuizResult};
 
 /** phones held sideways: the screen is short, so the buttons fade away and the map gets all of it */
@@ -53,7 +55,9 @@ export default function App(){
   const dockRef=useRef<HTMLDivElement>(null);
   const runCounter=useRef(0);
 
-  const setPrefs=useCallback((p:Prefs)=>{setPrefsState(p);savePrefs(p)},[]);
+  const prefsRef=useRef(prefs);
+  prefsRef.current=prefs;
+  const setPrefs=useCallback((p:Prefs)=>{prefsRef.current=p;setPrefsState(p);savePrefs(p)},[]);
 
   useEffect(()=>{document.body.classList.toggle("touched",touched)},[touched]);
   // warm up the detailed map so drills open instantly
@@ -69,16 +73,19 @@ export default function App(){
   const inset=dockOpen?dockH+16+34:0;
 
   const closeAll=()=>{setPanelOpen(false);setDockOpen(false)};
-  const openDrill=useCallback((cn:Scope)=>{
+  const openDrill=useCallback((cn:Scope,topic?:Topic)=>{
     if(cn===WORLD&&!worldUnlocked())return;   // World opens at 80% mastered or via the hidden circle
+    const cur=prefsRef.current;
+    if(topic&&topic!==cur.topic)setPrefs({...cur,topic,cfg:{...cur.cfg,kind:quizKindFor(topic,cur.cfg.kind)}});
     closeAll();setHighlight(null);setTouched(true);setCountry(null);
     setOverlay({t:"drill",cn});
-  },[]);
+  },[setPrefs]);
 
   const startQuiz=useCallback((cn:Scope,cfg:QuizCfg,items?:Country[])=>{
     if(cn===WORLD&&!worldUnlocked())return;
     setPrefs({...prefs,tab:"quiz",cfg});
-    setOverlay({t:cfg.kind==="find"?"find":"capital",cn,cfg,items:items??countriesIn(cn),run:++runCounter.current});
+    const all=cfg.kind==="flag"?withFlags(countriesIn(cn)):countriesIn(cn);
+    setOverlay({t:cfg.kind,cn,cfg,items:items??all,run:++runCounter.current});
   },[prefs,setPrefs]);
 
   useEffect(()=>{if(view!=="flat"||panelOpen)setCountry(null)},[view,panelOpen]);
@@ -149,7 +156,7 @@ export default function App(){
           aria-controls={mobile?undefined:"panel"}
           onClick={()=>setPanelOpen(o=>!o)}><InfoIcon size={18}/></button>
       </div>
-      <AboutPanel open={panelOpen} onOpenChange={setPanelOpen} onOpen={cn=>openDrill(cn)} onHover={setHighlight} mobile={mobile}/>
+      <AboutPanel open={panelOpen} onOpenChange={setPanelOpen} onOpen={openDrill} onHover={setHighlight} mobile={mobile}/>
 
       <div className="float tr">
         <Seg label="Map view" value={view} onChange={setView}
@@ -179,14 +186,14 @@ export default function App(){
 
       {overlay?.t==="drill"&&(
         <DrillModal key={overlay.cn} cn={overlay.cn} prefs={prefs} setPrefs={setPrefs} onClose={()=>setOverlay(null)}
-          onStartQuiz={cfg=>startQuiz(overlay.cn,cfg)}/>
+          onStartQuiz={(cfg,items)=>startQuiz(overlay.cn,cfg,items)}/>
       )}
       {overlay?.t==="find"&&(
         <FindQuiz key={overlay.run} cn={overlay.cn} cfg={overlay.cfg} items={overlay.items}
           onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result})}
           onExit={()=>setOverlay({t:"drill",cn:overlay.cn})}/>
       )}
-      {overlay?.t==="capital"&&(
+      {(overlay?.t==="capital"||overlay?.t==="flag")&&(
         <CapitalQuiz key={overlay.run} cn={overlay.cn} cfg={overlay.cfg} items={overlay.items}
           showMap={prefs.quizMap} onShowMap={v=>setPrefs({...prefs,quizMap:v})}
           onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result})}
@@ -194,7 +201,7 @@ export default function App(){
       )}
       {overlay?.t==="results"&&(
         <QuizResults result={overlay.result}
-          onRetry={()=>startQuiz(overlay.cn,overlay.result.cfg)}
+          onRetry={()=>startQuiz(overlay.cn,overlay.result.cfg,overlay.result.items.map(i=>dataByName[i.k]))}
           onReview={missed=>startQuiz(overlay.cn,overlay.result.cfg,missed)}
           onSetup={()=>{setPrefs({...prefs,tab:"quiz",cfg:overlay.result.cfg});setOverlay({t:"drill",cn:overlay.cn})}}
           onClose={()=>setOverlay(null)}/>
