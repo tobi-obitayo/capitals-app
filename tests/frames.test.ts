@@ -5,7 +5,7 @@ import {geoCentroid} from "d3";
 import {CONT,CONT_NAMES} from "../src/data";
 import {loadWorld50} from "../src/geo";
 import {drawMini,hitMini,lvlFill,sceneFor} from "../src/map/mini";
-import {panelProjection} from "../src/map/scene";
+import {panelProjection,setMagnifier} from "../src/map/scene";
 
 describe("continent maps",()=>{
   it("render, keep every country on screen, and place insets off the land",async()=>{
@@ -33,10 +33,13 @@ describe("continent maps",()=>{
   it("hovering finds the country under the pointer, including inside an inset",async()=>{
     const world=await loadWorld50();
     const scene=sceneFor(world,1000,700,{cn:"North America"});
-    expect(scene.panels.length).toBe(2);
+    expect(scene.panels.length).toBe(1);
+    const c=scene.clusters[0];
+    setMagnifier(scene,{id:c.id,rect:{x:1000-14-c.w,y:700-14-c.h,w:c.w,h:c.h}});
     const ins=scene.panels[1];
     const [lon,lat]=[-59.55,13.15];                                 // Barbados
-    const p=ins.P([lon,lat]) as [number,number];
+    const q=ins.P([lon,lat]) as [number,number];
+    const p:[number,number]=[q[0]+ins.shift![0],q[1]+ins.shift![1]];
     expect(hitMini(world,scene,p[0],p[1])).toBe("Barbados");
     const main=panelProjection(scene.panels[0],{k:1,tx:0,ty:0})([-100,40]) as [number,number];
     expect(hitMini(world,scene,main[0],main[1])).toBe("United States");

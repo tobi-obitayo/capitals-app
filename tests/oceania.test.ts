@@ -1,7 +1,7 @@
 import {describe,expect,it} from "vitest";
 import {CONT} from "../src/data";
 import {loadWorld50} from "../src/geo";
-import {buildScene,hitTest,type View} from "../src/map/find";
+import {buildScene,hitTest,panelProjection,pickMagnifier,zoomView,type View} from "../src/map/find";
 import {DEFAULT_LOOK,LAND,OCEANIA_LOOK} from "../src/map/palette";
 import {lonLatBoxOverlaps,lookOf} from "../src/map/scene";
 import {clickPointFor} from "./helpers";
@@ -39,19 +39,25 @@ describe("Oceania find quiz",()=>{
     }
   });
 
-  it("the larger insets stay inside the pane, below the quiz bar and apart from each other",async()=>{
+  it("the magnifiers stay inside the pane and below the quiz bar when zoomed in on Micronesia and Polynesia",async()=>{
     const world=await loadWorld50();
     for(const [W,H] of sizes){
       const scene=buildScene(world,"Oceania",W,H,{top:150,cover:true});
-      const rects=scene.panels.filter(p=>p.rect).map(p=>p.rect!);
-      expect(rects.length).toBe(2);
-      for(const r of rects){
-        expect(r.x).toBeGreaterThanOrEqual(0);expect(r.y).toBeGreaterThanOrEqual(150);
+      expect(scene.panels.length).toBe(1);
+      expect(scene.clusters.map(c=>c.id)).toEqual(["micronesia","polynesia"]);
+      for(const [id,ll] of [["micronesia",[150,8]],["polynesia",[-172,-14]]] as const){
+        const P=panelProjection(scene.panels[0],V1);
+        const c=P(ll as any) as [number,number];
+        const v=zoomView(V1,c[0],c[1],2.5);
+        const at=panelProjection(scene.panels[0],v)(ll as any) as [number,number];
+        const view:View={k:v.k,tx:v.tx+(W/2-at[0]),ty:v.ty+(Math.max(150,H/2)-at[1])};
+        const m=pickMagnifier(scene,view,{touch:true,pt:null,current:null});
+        if(!m)continue;   // already big enough on the main map at this zoom
+        const r=m.rect;
+        expect(m.id).toBe(id);
+        expect(r.x,`${W}x${H} ${id}`).toBeGreaterThanOrEqual(0);expect(r.y).toBeGreaterThanOrEqual(150);
         expect(r.x+r.w).toBeLessThanOrEqual(W);expect(r.y+r.h).toBeLessThanOrEqual(H);
       }
-      const [a,b]=rects;
-      const overlap=Math.min(a.x+a.w,b.x+b.w)>Math.max(a.x,b.x)&&Math.min(a.y+a.h,b.y+b.h)>Math.max(a.y,b.y);
-      expect(overlap,`${W}x${H}`).toBe(false);
     }
   });
 

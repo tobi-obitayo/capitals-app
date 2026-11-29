@@ -3,7 +3,7 @@ import {createCanvas} from "@napi-rs/canvas";
 import {mkdirSync,writeFileSync} from "node:fs";
 import {CONT} from "../src/data";
 import {loadWorld50} from "../src/geo";
-import {buildScene,drawFind,hitTest,insetAt,panelProjection,zoomView,type View} from "../src/map/find";
+import {buildScene,drawFind,hitTest,insetAt,panelProjection,pickMagnifier,setMagnifier,zoomView,type View} from "../src/map/find";
 import {BAD_FILL,drawMini,lvlFill,OK_FILL} from "../src/map/mini";
 import {clickPointFor} from "./helpers";
 
@@ -14,12 +14,60 @@ const setup=async()=>{
 };
 
 describe("find the country: scene and hit testing",()=>{
-  it("North America has a Lesser Antilles inset placed inside the pane and off the HUD",async()=>{
+  it("no inset box is on screen until the player zooms in (touch) or hovers a cluster (mouse)",async()=>{
     const {scene}=await setup();
-    expect(scene.panels.map(p=>p.id)).toEqual(["main","antilles"]);
-    const r=scene.panels[1].rect!;
+    expect(scene.panels.map(p=>p.id)).toEqual(["main"]);
+    expect(scene.clusters.map(c=>c.id)).toEqual(["antilles"]);
+    // touch, not zoomed: nothing
+    expect(pickMagnifier(scene,V1,{touch:true,pt:null,current:null})).toBeNull();
+    // mouse far from the Caribbean: nothing
+    const P=panelProjection(scene.panels[0],V1);
+    const canada=P([-100,60]) as [number,number];
+    expect(pickMagnifier(scene,V1,{touch:false,pt:canada,current:null})).toBeNull();
+  });
+
+  it("touch: zooming in on the Lesser Antilles pops up a magnifier inside the pane, off the HUD",async()=>{
+    const {scene}=await setup();
+    const P=panelProjection(scene.panels[0],V1);
+    const c=P([-61,14]) as [number,number];
+    const v=zoomView(V1,c[0],c[1],3);
+    const at=panelProjection(scene.panels[0],v)([-61,14]) as [number,number];
+    // pan so the cluster is mid-screen, as a player would
+    const view:View={k:v.k,tx:v.tx+(W/2-at[0]),ty:v.ty+(H/2-at[1])};
+    const m=pickMagnifier(scene,view,{touch:true,pt:null,current:null})!;
+    expect(m.id).toBe("antilles");
+    const r=m.rect;
     expect(r.x).toBeGreaterThanOrEqual(0);expect(r.y).toBeGreaterThanOrEqual(84);
     expect(r.x+r.w).toBeLessThanOrEqual(W);expect(r.y+r.h).toBeLessThanOrEqual(H);
+    expect(setMagnifier(scene,m)).toBe(true);
+    expect(setMagnifier(scene,m)).toBe(false);
+    expect(scene.panels.map(p=>p.id)).toEqual(["main","antilles"]);
+    // zoomed far enough that the main map shows the islands big: the popup goes away again
+    const deep=zoomView(view,W/2,H/2,16);
+    expect(pickMagnifier(scene,deep,{touch:true,pt:null,current:m})).toBeNull();
+    expect(setMagnifier(scene,null)).toBe(true);
+    expect(scene.panels.length).toBe(1);
+  });
+
+  it("mouse: hovering the Caribbean opens a magnifier that stays put so the pointer can reach it",async()=>{
+    const {world,scene}=await setup();
+    const P=panelProjection(scene.panels[0],V1);
+    const pt=P([-61,14]) as [number,number];
+    const m=pickMagnifier(scene,V1,{touch:false,pt,current:null})!;
+    expect(m.id).toBe("antilles");
+    // the cursor itself is not covered
+    expect(pt[0]<m.rect.x||pt[0]>m.rect.x+m.rect.w||pt[1]<m.rect.y||pt[1]>m.rect.y+m.rect.h).toBe(true);
+    setMagnifier(scene,m);
+    // moving a little, or onto the popup, keeps it where it is
+    const near=pickMagnifier(scene,V1,{touch:false,pt:[pt[0]+6,pt[1]+4],current:m})!;
+    expect(near.rect).toEqual(m.rect);
+    const onIt=pickMagnifier(scene,V1,{touch:false,pt:[m.rect.x+m.rect.w/2,m.rect.y+m.rect.h/2],current:m})!;
+    expect(onIt.rect).toEqual(m.rect);
+    // and a click on Barbados inside it picks Barbados
+    const p=clickPointFor(world,scene,V1,"Barbados").p;
+    expect(hitTest(world,scene,V1,p[0],p[1])).toBe("Barbados");
+    // away from everything, it closes
+    expect(pickMagnifier(scene,V1,{touch:false,pt:P([-100,60]) as [number,number],current:m})).toBeNull();
   });
 
   it("clicking inside every North America country returns that country",async()=>{
@@ -62,7 +110,9 @@ describe("find the country: scene and hit testing",()=>{
 
   it("zoom keeps the point under the cursor fixed, and insets never move",async()=>{
     const {scene}=await setup();
-    const main=scene.panels[0],inset=scene.panels[1];
+    const main=scene.panels[0];
+    setMagnifier(scene,{id:"antilles",rect:{x:W-14-scene.clusters[0].w,y:H-14-scene.clusters[0].h,w:scene.clusters[0].w,h:scene.clusters[0].h}});
+    const inset=scene.panels[1];
     const before=panelProjection(main,V1)([-70,18]) as [number,number];
     const insetBefore=panelProjection(inset,V1)([-59.5,13.2]) as [number,number];
     const v1=zoomView(V1,before[0],before[1],6);

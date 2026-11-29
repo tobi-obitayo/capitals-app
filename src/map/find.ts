@@ -3,7 +3,7 @@ import {BAD_FILL,LAND,OK_FILL} from "./palette";
 import {drawScene,hitScene,type Scene,type View} from "./scene";
 import type {Status} from "../quiz";
 
-export {buildScene,zoomView,MAX_ZOOM,insetAt,panelProjection,type Scene,type View} from "./scene";
+export {buildScene,zoomView,MAX_ZOOM,insetAt,panelProjection,pickMagnifier,setMagnifier,currentMagnifier,type Scene,type View} from "./scene";
 
 /** the quiz map. Wrong-click flashes and answer colours are laid over the country fills. */
 export function drawFind(

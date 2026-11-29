@@ -2,7 +2,7 @@ import {geoContains,geoMercator,geoPath,type GeoProjection} from "d3";
 import {MARK,type Scope} from "../data";
 import {countriesIn,getSettings,shapeInScope} from "../sets";
 import type {Shape,World} from "../geo";
-import {framePoints,frameProjection} from "./frame";
+import {frameProjection} from "./frame";
 import {recorder,type Box} from "./flatcache";
 import {DEFAULT_LOOK,GOLD,INSET_BORDER,NAVY,OCEANIA_LOOK,type Look} from "./palette";
 
@@ -23,58 +23,74 @@ export interface Panel{
   s0:number;t0:[number,number];
   /** lon/lat box an inset magnifies: [west, south, east, north] */
   box?:[number,number,number,number];
+  /** a magnifier: `P` is fitted at the origin and the panel is drawn/hit-tested moved by this much (so it can follow the cursor without rebuilding its outlines) */
+  shift?:[number,number];
 }
-export interface Scene{cn:Scope;W:number;H:number;panels:Panel[]}
+/** a crowded group of islands/micro-states: magnified in a popup panel only when the player zooms in or hovers it */
+export interface Cluster{
+  id:string;label:string;short?:string;
+  box:[number,number,number,number];
+  midLon:number;midLat:number;
+  /** size of the magnifier panel */
+  w:number;h:number;
+  /** the magnifier panel, fitted at the origin (rect = 0,0,w,h) */
+  panel:Panel;
+}
+export interface Scene{
+  cn:Scope;W:number;H:number;
+  /** the main map, plus the magnifier while one is showing */
+  panels:Panel[];
+  clusters:Cluster[];
+  top:number;
+  reserved:Rect[];
+}
 
 export interface View{k:number;tx:number;ty:number}
 export const MAX_ZOOM=16;
 
-type Corner="br"|"bl"|"tr"|"tl";
 interface InsetDef{
   id:string;label:string;
   /** shorter title used when the full one doesn't fit the box width */
   short?:string;
-  box:[number,number,number,number];corners:Corner[];
+  box:[number,number,number,number];
   /** multiply the usual inset size (crowded island chains need more room) */
   boost?:number;
   /** same, on short or narrow panes (phones), where the map is smallest and islands hardest to hit */
   shortBoost?:number;
-  /** shrink the usual inset size (a single country that needs little room) */
-  shrink?:number;
 }
 
 /** boxed magnifications: where the islands/micro-states are too small to see or click */
 export const INSETS:Partial<Record<Scope,InsetDef[]>>={
   "North America":[
     // padded lon/lat box + boost so St Kitts→Trinidad stay tappable on phones
-    {id:"antilles",label:"Lesser Antilles",short:"Antilles",box:[-64.8,9.2,-57.8,18.9],corners:["br","tr","bl","tl"],boost:1.45},
+    {id:"antilles",label:"Lesser Antilles",short:"Antilles",box:[-64.8,9.2,-57.8,18.9],boost:1.45},
   ],
   Europe:[
-    {id:"micro",label:"Micro-states",short:"Micro",box:[0,35.5,15,48.5],corners:["bl","br","tl","tr"]},
+    {id:"micro",label:"Micro-states",short:"Micro",box:[0,35.5,15,48.5]},
     // Vatican City and San Marino are specks inside Italy: a close-up of just that stretch
-    {id:"rome",label:"Rome & San Marino",short:"Rome",box:[11.4,41.3,13.5,44.4],corners:["br","tr","bl","tl"]},
+    {id:"rome",label:"Rome & San Marino",short:"Rome",box:[11.4,41.3,13.5,44.4]},
   ],
   Africa:[
-    {id:"atlantic",label:"Atlantic islands",short:"Atlantic",box:[-25.5,14,-22.5,17.5],corners:["tl","bl","tr","br"]},
-    {id:"gulf",label:"Gulf of Guinea",short:"G. of Guinea",box:[5.5,-0.2,7.8,1.8],corners:["bl","tl","br","tr"]},
-    {id:"indian",label:"Indian Ocean",short:"Indian Oc.",box:[42.5,-22,60,-3],corners:["br","tr","bl","tl"]},
+    {id:"atlantic",label:"Atlantic islands",short:"Atlantic",box:[-25.5,14,-22.5,17.5]},
+    {id:"gulf",label:"Gulf of Guinea",short:"G. of Guinea",box:[5.5,-0.2,7.8,1.8]},
+    {id:"indian",label:"Indian Ocean",short:"Indian Oc.",box:[42.5,-22,60,-3]},
   ],
   Asia:[
-    {id:"gulf",label:"Persian Gulf",short:"Gulf",box:[47.5,23.5,56.5,30.5],corners:["bl","br","tl","tr"]},
-    {id:"maldives",label:"Maldives",box:[72.5,-1,74.2,8],corners:["bl","tl","br","tr"],shrink:.65},
-    {id:"singapore",label:"Singapore",box:[103.5,1.1,104.2,1.55],corners:["br","tr","bl","tl"]},
+    {id:"gulf",label:"Persian Gulf",short:"Gulf",box:[47.5,23.5,56.5,30.5]},
+    {id:"maldives",label:"Maldives",box:[72.5,-1,74.2,8]},
+    {id:"singapore",label:"Singapore",box:[103.5,1.1,104.2,1.55]},
   ],
   Oceania:[
     // most Oceania countries are specks, so on phones both boxes are drawn much larger than usual
-    {id:"micronesia",label:"Micronesia",box:[130,-2,175,12],corners:["tl","tr","bl","br"],shortBoost:1.5},
+    {id:"micronesia",label:"Micronesia",box:[130,-2,175,12],shortBoost:1.5},
     // wraps the date line so Tuvalu (179°), Samoa, Tonga, Niue and the Cook Islands sit in one box
-    {id:"polynesia",label:"Polynesia",box:[168,-23,-157,-5],corners:["br","bl","tr","tl"],shortBoost:1.5},
+    {id:"polynesia",label:"Polynesia",box:[168,-23,-157,-5],shortBoost:1.5},
   ],
   // the world pane is mostly ocean, so only the crowded chains get a box; the rest are reached by zooming
   World:[
-    {id:"antilles",label:"Lesser Antilles",short:"Antilles",box:[-64.8,9.2,-57.8,18.9],corners:["bl","tl","br","tr"]},
-    {id:"micro",label:"Micro-states",short:"Micro",box:[0,35.5,15,48.5],corners:["tr","tl","br","bl"]},
-    {id:"polynesia",label:"Polynesia",box:[168,-23,-157,-5],corners:["br","bl","tr","tl"]},
+    {id:"antilles",label:"Lesser Antilles",short:"Antilles",box:[-64.8,9.2,-57.8,18.9]},
+    {id:"micro",label:"Micro-states",short:"Micro",box:[0,35.5,15,48.5]},
+    {id:"polynesia",label:"Polynesia",box:[168,-23,-157,-5]},
   ],
 };
 
@@ -139,70 +155,155 @@ export function buildScene(world:World,cn:Scope,W:number,H:number,o:SceneOpts={}
     }
   }
   const main:Panel={id:"main",label:null,rect:null,P,s0:P.scale(),t0:P.translate() as [number,number]};
-  const panels:Panel[]=[main];
 
   const short=H<420||W<480;
-  let defs=INSETS[cn]??[];
-  // on short/narrow panes, fewer inset boxes so the main map stays usable
-  if(short&&defs.length>2)defs=defs.slice(0,2);
-  // phones: the world map is small enough already, so no boxes on top of it (pinch to zoom instead)
-  if(cn==="World"&&short)defs=[];
-  if(defs.length){
-    const land=framePoints(world,cn).map(p=>P(p)).filter((q):q is [number,number]=>!!q);
-    const placed:Rect[]=[];
-    const maxW0=Math.max(short?110:150,Math.min(280,W*(short?0.42:0.26)));
-    const maxH0=Math.max(short?110:140,Math.min(320,H*(short?0.32:0.4)));
-    for(const d of defs){
-      const boost=(short?d.shortBoost:undefined)??d.boost??1;
-      const maxW=Math.min(W-MARGIN*2,maxW0*boost);
-      const maxH=Math.min(H-MARGIN*2-Math.max(top,0),maxH0*boost);
-      const [w0,s0,e0,n0]=d.box;
-      // centre the Mercator on the box so boxes that cross the date line stay continuous
-      const midLon=w0<=e0?(w0+e0)/2:((w0+e0+360)/2+540)%360-180;
-      const midLat=(s0+n0)/2;
-      const unit=geoMercator().rotate([-midLon,-midLat]).scale(1).translate([0,0]);
-      const corners:[number,number][]=[[w0,n0],[e0,n0],[e0,s0],[w0,s0]];
-      const ps=corners.map(c=>unit(c)!);
-      const aspect=Math.max(.35,(Math.max(...ps.map(p=>p[0]))-Math.min(...ps.map(p=>p[0])))/(Math.max(...ps.map(p=>p[1]))-Math.min(...ps.map(p=>p[1]))));
-      // tiny geographic boxes (Singapore, Maldives) stay compact so they don't cover other land
-      const span=Math.hypot((w0<=e0?e0-w0:e0+360-w0),(n0-s0));
-      const sizeCap=(d.boost?1:span<3?.55:span<12?.75:1)*(d.shrink??1);
-      let w=maxW*sizeCap,h=(w-12)/aspect+LABEL_H+8;
-      if(h>maxH*sizeCap){h=maxH*sizeCap;w=(h-LABEL_H-8)*aspect+12}
-      if(d.shrink)w=Math.max(w,78);   // still wide enough for its title
-      const at=(c:Corner,k:number):Rect=>{
-        const ww=w*k,hh=h*k;
-        return{
-          x:c[1]==="l"?MARGIN:W-MARGIN-ww,
-          y:c[0]==="t"?Math.max(top,0)+MARGIN:H-MARGIN-hh,
-          w:ww,h:hh,
-        };
-      };
-      // prefer a corner with no land underneath; shrink until one is found
-      let best:Rect|null=null,bestScore=Infinity;
-      for(const k of [1,.85,.7,.55,.4]){
-        for(const c of d.corners){
-          const r=at(c,k);
-          let landHits=0;
-          for(const q of land)if(inRect(r,q[0],q[1]))landHits++;
-          let score=landHits*20+(1-k)*15;
-          for(const q of placed)score+=overlap(r,q)*12;
-          for(const q of o.reserved??[])score+=overlap(r,q)*12;
-          if(score<bestScore){bestScore=score;best=r}
-        }
-        if(bestScore<20)break; // found a placement that barely touches land
-      }
-      const rect=best!;
-      placed.push(rect);
-      const Pi=geoMercator().rotate([-midLon,-midLat]).fitExtent(
-        [[rect.x+6,rect.y+LABEL_H],[rect.x+rect.w-6,rect.y+rect.h-6]],
-        {type:"MultiPoint",coordinates:corners},
-      );
-      panels.push({id:d.id,label:d.label,short:d.short,rect,P:Pi,s0:Pi.scale(),t0:Pi.translate() as [number,number],box:d.box});
-    }
-  }
-  return{cn,W,H,panels};
+  const maxW0=Math.max(short?110:150,Math.min(280,W*(short?0.42:0.26)));
+  const maxH0=Math.max(short?110:140,Math.min(320,H*(short?0.32:0.4)));
+  // magnifier panels: sized and fitted once at the origin; they are only placed on screen when a zoom/hover calls for one
+  const clusters:Cluster[]=(INSETS[cn]??[]).map(d=>{
+    const boost=(short?d.shortBoost:undefined)??d.boost??1;
+    const maxW=Math.min(W-MARGIN*2,maxW0*boost);
+    const maxH=Math.min(H-MARGIN*2-Math.max(top,0),maxH0*boost);
+    const [w0,s0,e0,n0]=d.box;
+    // centre the Mercator on the box so boxes that cross the date line stay continuous
+    const midLon=w0<=e0?(w0+e0)/2:((w0+e0+360)/2+540)%360-180;
+    const midLat=(s0+n0)/2;
+    const unit=geoMercator().rotate([-midLon,-midLat]).scale(1).translate([0,0]);
+    const corners:[number,number][]=[[w0,n0],[e0,n0],[e0,s0],[w0,s0]];
+    const ps=corners.map(c=>unit(c)!);
+    const aspect=Math.max(.35,(Math.max(...ps.map(p=>p[0]))-Math.min(...ps.map(p=>p[0])))/(Math.max(...ps.map(p=>p[1]))-Math.min(...ps.map(p=>p[1]))));
+    // tiny geographic boxes (Singapore, Maldives) stay compact so they don't cover other land
+    const span=Math.hypot((w0<=e0?e0-w0:e0+360-w0),(n0-s0));
+    const sizeCap=d.boost?1:span<3?.55:span<12?.75:1;
+    let w=maxW*sizeCap,h=(w-12)/aspect+LABEL_H+8;
+    if(h>maxH*sizeCap){h=maxH*sizeCap;w=(h-LABEL_H-8)*aspect+12}
+    const Pi=geoMercator().rotate([-midLon,-midLat]).fitExtent(
+      [[6,LABEL_H],[w-6,h-6]],
+      {type:"MultiPoint",coordinates:corners},
+    );
+    const panel:Panel={id:d.id,label:d.label,short:d.short,rect:{x:0,y:0,w,h},P:Pi,s0:Pi.scale(),t0:Pi.translate() as [number,number],box:d.box,shift:[0,0]};
+    return{id:d.id,label:d.label,short:d.short,box:d.box,midLon,midLat,w,h,panel};
+  });
+  return{cn,W,H,panels:[main],clusters,top:Math.max(top,0),reserved:o.reserved??[]};
 }
+
+/* ------------------------------ magnifier ------------------------------ */
+
+/** a cluster is only magnified when the popup would show it at least this much bigger than the main map does */
+const MAG_MIN=1.4;
+/** touch: the popup appears once the player has zoomed in this far (and stays until a bit below it) */
+export const TOUCH_ZOOM_ON=2.2;
+const TOUCH_ZOOM_OFF=1.9;
+/** hover: a magnifier stays while the pointer is within this many px of it, so the player can move onto it */
+const KEEP_NEAR=36;
+const wrapLon=(l:number)=>((l+540)%360)-180;
+
+/** where a cluster's lon/lat box sits on screen right now (unclipped), and how much bigger the popup shows it */
+export function clusterOnScreen(scene:Scene,view:View,c:Cluster):{rect:Rect;mag:number}|null{
+  const main=scene.panels[0];
+  const P=panelProjection(main,view);
+  const [w0,s0,e0,n0]=c.box;
+  const dLon=w0<=e0?e0-w0:e0+360-w0;
+  const cp=P([c.midLon,c.midLat]),l=P([wrapLon(c.midLon-dLon/2),c.midLat]),r=P([wrapLon(c.midLon+dLon/2),c.midLat]);
+  const t=P([c.midLon,Math.min(84,n0)]),b=P([c.midLon,Math.max(-84,s0)]);
+  if(!cp||!l||!r||!t||!b)return null;
+  const w=Math.max(4,Math.hypot(r[0]-l[0],r[1]-l[1])),h=Math.max(4,Math.hypot(b[0]-t[0],b[1]-t[1]));
+  if(![cp[0],cp[1],w,h].every(isFinite))return null;
+  const mag=Math.min((c.w-12)/w,(c.h-LABEL_H-6)/h);
+  return{rect:{x:cp[0]-w/2,y:cp[1]-h/2,w,h},mag};
+}
+
+export interface MagCurrent{id:string;rect:Rect}
+export interface MagOpts{
+  /** touch screens: pop up on zoom; otherwise (mouse) pop up under `pt` */
+  touch:boolean;
+  /** pointer position, for mouse mode (null = none / dragging) */
+  pt:[number,number]|null;
+  current:MagCurrent|null;
+}
+
+/** put the popup beside `focus` (never on it), inside the pane, away from reserved areas, near its previous spot */
+function placeMagnifier(scene:Scene,c:Cluster,focus:Rect,prev:Rect|null):Rect{
+  const {W,H,top}=scene;
+  const G=12,w=c.w,h=c.h;
+  const fx=focus.x+focus.w/2,fy=focus.y+focus.h/2;
+  const raw:[number,number][]=[
+    [focus.x+focus.w+G,fy-h/2],[focus.x-G-w,fy-h/2],
+    [fx-w/2,focus.y+focus.h+G],[fx-w/2,focus.y-G-h],
+  ];
+  let best:Rect={x:MARGIN,y:top+MARGIN,w,h},bs=Infinity;
+  for(const [rx,ry] of raw){
+    const x=Math.max(MARGIN,Math.min(W-MARGIN-w,rx)),y=Math.max(top+MARGIN,Math.min(H-MARGIN-h,ry));
+    const r:Rect={x,y,w,h};
+    let s=overlap(r,focus)*8+Math.hypot(x-rx,y-ry)*2;
+    for(const q of scene.reserved)s+=overlap(r,q)*12;
+    if(prev)s+=Math.hypot(x-prev.x,y-prev.y)*.3;
+    if(s<bs){bs=s;best=r}
+  }
+  return best;
+}
+
+/**
+ * which magnifier (if any) should be showing, and where:
+ * - touch: once zoomed in past TOUCH_ZOOM_ON, the crowded cluster nearest the middle of the screen;
+ * - mouse: the crowded cluster under the pointer, kept where it popped up while the pointer is on it or on its way there.
+ */
+export function pickMagnifier(scene:Scene,view:View,o:MagOpts):MagCurrent|null{
+  if(!scene.clusters.length)return null;
+  const {W,H,top}=scene;
+  const cur=o.current,curC=cur?scene.clusters.find(c=>c.id===cur.id):undefined;
+  const stay=!o.touch&&cur&&o.pt&&overlap({x:o.pt[0]-1,y:o.pt[1]-1,w:2,h:2},{x:cur.rect.x-KEEP_NEAR,y:cur.rect.y-KEEP_NEAR,w:cur.rect.w+KEEP_NEAR*2,h:cur.rect.h+KEEP_NEAR*2})>0;
+  if(o.touch&&view.k<(cur?TOUCH_ZOOM_OFF:TOUCH_ZOOM_ON))return null;
+  const mid:[number,number]=[W/2,(top+H)/2];
+  let best:{c:Cluster;rect:Rect;score:number}|null=null;
+  for(const c of scene.clusters){
+    const on=clusterOnScreen(scene,view,c);
+    if(!on||on.mag<MAG_MIN)continue;
+    const b=on.rect;
+    let score:number;
+    if(o.touch){
+      const cx=b.x+b.w/2,cy=b.y+b.h/2;
+      if(cx<0||cx>W||cy<top||cy>H)continue;
+      score=Math.hypot(cx-mid[0],cy-mid[1])-(cur&&cur.id===c.id?60:0);
+    }else{
+      if(!o.pt||o.pt[0]<b.x||o.pt[0]>b.x+b.w||o.pt[1]<b.y||o.pt[1]>b.y+b.h)continue;
+      score=b.w*b.h;
+    }
+    if(!best||score<best.score)best={c,rect:b,score};
+  }
+  // frozen where it popped up, so the pointer can reach it
+  if(!o.touch&&cur&&curC&&(stay||best?.c.id===cur.id))return cur;
+  if(!best)return null;
+  const same=cur&&cur.id===best.c.id?cur.rect:null;
+  let focus:Rect;
+  if(o.touch){
+    // the part of the cluster that is on screen
+    const x0=Math.max(0,best.rect.x),y0=Math.max(top,best.rect.y),x1=Math.min(W,best.rect.x+best.rect.w),y1=Math.min(H,best.rect.y+best.rect.h);
+    focus={x:x0,y:y0,w:Math.max(8,x1-x0),h:Math.max(8,y1-y0)};
+  }else focus={x:o.pt![0]-16,y:o.pt![1]-16,w:32,h:32};
+  return{id:best.c.id,rect:placeMagnifier(scene,best.c,focus,same)};
+}
+
+/** show (or clear) the magnifier; returns whether anything changed */
+export function setMagnifier(scene:Scene,m:MagCurrent|null):boolean{
+  const cur=scene.panels[1];
+  if(!m){
+    if(!cur)return false;
+    scene.panels.length=1;return true;
+  }
+  if(cur&&cur.id===m.id&&cur.rect&&cur.rect.x===m.rect.x&&cur.rect.y===m.rect.y)return false;
+  const c=scene.clusters.find(c=>c.id===m.id);
+  if(!c)return false;
+  scene.panels.length=1;
+  scene.panels.push({...c.panel,rect:m.rect,shift:[m.rect.x,m.rect.y]});
+  return true;
+}
+
+/** the current magnifier, if showing */
+export const currentMagnifier=(scene:Scene):MagCurrent|null=>{
+  const p=scene.panels[1];
+  return p&&p.rect?{id:p.id,rect:p.rect}:null;
+};
 
 /* ----------------------------- helpers ----------------------------- */
 
@@ -326,8 +427,10 @@ export function panelGeo(world:World,cn:Scope,panel:Panel):PanelGeo{
 function paintPanel(c:CanvasRenderingContext2D,scene:Scene,panel:Panel,world:World,view:View,o:DrawOpts){
   const inset=!!panel.rect;
   const geo=panelGeo(world,scene.cn,panel);          // (before panelProjection below: building it moves the projection)
-  const P=panelProjection(panel,view);               // only for the handful of marker dots
-  const v=inset?UNZOOMED:view,k=v.k;
+  const P0=panelProjection(panel,view);              // only for the handful of marker dots
+  const sh=panel.shift??[0,0];
+  const v:View=inset?{k:1,tx:sh[0],ty:sh[1]}:view,k=v.k;
+  const P=(ll:[number,number])=>{const q=P0(ll);return q?[q[0]+(inset?sh[0]:0),q[1]+(inset?sh[1]:0)] as [number,number]:null};
   const look=lookOf(scene.cn);
   const sw=inset?1.1:look.landW;
   const onScreen=(b:Box|null)=>!b||inset||!(b.x1*k+v.tx<-8||b.x0*k+v.tx>scene.W+8||b.y1*k+v.ty<-8||b.y0*k+v.ty>scene.H+8);
@@ -421,7 +524,7 @@ function paintPanel(c:CanvasRenderingContext2D,scene:Scene,panel:Panel,world:Wor
     c.restore();
     if(inset)for(const e of es){
       if(e.area>=DOT_AREA||!e.ctr)continue;
-      c.beginPath();c.arc(e.ctr[0],e.ctr[1],8,0,7);c.strokeStyle=NAVY;c.lineWidth=2.4;c.stroke();
+      c.beginPath();c.arc(toScreen(e.ctr)[0],toScreen(e.ctr)[1],8,0,7);c.strokeStyle=NAVY;c.lineWidth=2.4;c.stroke();
     }
     for(const mk of markersFor(world,scene.cn)){
       if(mk.n!==o.emph)continue;
@@ -543,7 +646,7 @@ function hitPanel(world:World,scene:Scene,panel:Panel,P:GeoProjection,x:number,y
 /** which country (by data name) is at screen point (x, y)? Insets are checked first. */
 export function hitScene(world:World,scene:Scene,view:View,x:number,y:number):string|null{
   const ins=insetAt(scene,x,y);
-  if(ins)return hitPanel(world,scene,ins,ins.P,x,y);
+  if(ins){const [sx,sy]=ins.shift??[0,0];return hitPanel(world,scene,ins,ins.P,x-sx,y-sy)}
   const main=scene.panels[0];
   return hitPanel(world,scene,main,panelProjection(main,view),x,y);
 }

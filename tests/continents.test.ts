@@ -33,7 +33,7 @@ describe("quizzes for every continent",()=>{
     expect(miss.filter(m=>m!=="Europe/Russia off-screen")).toEqual([]);
   });
 
-  it("insets exist wherever a continent needs them",async()=>{
+  it("magnifier clusters exist wherever a continent needs them (and none is showing)",async()=>{
     const world=await loadWorld50();
     const expectIds:Record<string,string[]>={
       "North America":["main","antilles"],
@@ -45,7 +45,8 @@ describe("quizzes for every continent",()=>{
     };
     for(const cn of CONT_NAMES){
       const scene=buildScene(world,cn,W,H,{top:84});
-      expect(scene.panels.map(p=>p.id),cn).toEqual(expectIds[cn]);
+      expect(["main",...scene.clusters.map(c=>c.id)],cn).toEqual(expectIds[cn]);
+      expect(scene.panels.map(p=>p.id),`${cn}: no boxes until a zoom or hover asks for one`).toEqual(["main"]);
     }
   });
 });

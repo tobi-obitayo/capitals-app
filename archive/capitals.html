@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Capitals</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#0F172A; --muted:#64748B; --faint:#94A3B8; --line:#E2E8F0; --bg:#FFFFFF; --soft:#F8FAFC;
+  --navy:#003057; --navy-soft:#E8EEF4; --gold:#B3A369; --gold-soft:#F8F5EC;
+  --ok:#15803D; --ok-soft:#F0FDF4; --bad:#B91C1C; --bad-soft:#FEF2F2;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden}
+body{font-family:Inter,system-ui,sans-serif;color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* ---------- full-bleed map ---------- */
+#map{position:fixed;inset:0;width:100%;height:100%;display:block;transition:opacity .9s ease}
+#map.fade{opacity:0;transition-duration:.15s}
+#map.intro{opacity:0;transition-duration:0s}
+#map.grab{cursor:grab}
+#map.dragging{cursor:grabbing}
+#map.pointer{cursor:pointer}
+
+/* ---------- floating controls ---------- */
+.float{position:fixed;z-index:10}
+.tl{top:16px;left:16px}
+.tr{top:16px;right:16px}
+.icon-btn{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.92);display:inline-grid;place-items:center;color:var(--muted);transition:color .15s,border-color .15s}
+.icon-btn:hover{color:var(--navy);border-color:var(--faint)}
+.icon-btn[aria-pressed="true"],.icon-btn[aria-expanded="true"]{color:var(--navy);border-color:var(--navy)}
+.seg{display:inline-flex;background:rgba(255,255,255,.92);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
+.seg button{border:0;background:transparent;padding:6px 14px;border-radius:7px;font-size:13px;font-weight:500;color:var(--muted);cursor:pointer;transition:background .12s,color .12s}
+.seg button:hover:not([aria-pressed="true"]){background:var(--navy-soft);color:var(--navy)}
+.seg button:active{transform:translateY(1px)}
+.seg button[aria-pressed="true"]{background:var(--navy);color:#fff}
+.seg.full{display:flex;width:100%;background:var(--soft);border-color:#CBD5E1}
+.seg.full button{flex:1;padding:10px 12px;font-size:14px}
+
+.tools{position:fixed;right:16px;bottom:16px;z-index:10;display:flex;gap:8px}
+.tools[hidden]{display:none}
+.hint{position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:5;font-size:13px;color:var(--muted);pointer-events:none;transition:opacity .6s;white-space:nowrap}
+body.touched .hint{opacity:0}
+.handle{position:fixed;left:50%;bottom:10px;transform:translateX(-50%);z-index:13;transition:bottom .28s cubic-bezier(.2,.8,.2,1);width:44px;height:26px;border:0;background:transparent;color:var(--faint);display:grid;place-items:center;border-radius:8px}
+.handle:hover{color:var(--navy)}
+.handle svg{transition:transform .2s}
+.handle[aria-expanded="true"] svg{transform:rotate(180deg)}
+.handle[aria-expanded="true"]{bottom:calc(var(--dock-h,90px) + 20px)}
+
+/* ---------- continent dock (slides in) ---------- */
+.dock{position:fixed;left:50%;bottom:16px;z-index:12;display:flex;gap:8px;padding:8px;background:rgba(255,255,255,.96);border:1px solid var(--line);border-radius:16px;
+  transform:translate(-50%,calc(100% + 32px));opacity:0;visibility:hidden;pointer-events:none;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s,visibility 0s .28s;max-width:calc(100vw - 24px);overflow-x:auto}
+.dock.show{transform:translate(-50%,0);opacity:1;visibility:visible;pointer-events:auto;transition-delay:0s}
+.chip{position:relative;text-align:left;border:1px solid var(--line);background:#fff;border-radius:11px;padding:9px 12px;display:flex;flex-direction:column;gap:5px;min-width:128px}
+.chip:hover,.chip.hot{border-color:var(--navy);background:var(--soft)}
+.chip .top{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
+.chip .nm{font-size:13px;font-weight:600;white-space:nowrap}
+.chip kbd{font:inherit;font-size:11px;color:var(--faint);border:1px solid var(--line);border-radius:4px;padding:0 5px}
+.chip .ct{font-size:12px;color:var(--muted)}
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden;position:relative}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--navy);display:block}
+.bar i.learn{background:var(--gold);opacity:.7}
+
+/* ---------- hover label ---------- */
+.label{position:fixed;z-index:20;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:12px;color:var(--muted);transform:translate(14px,14px);white-space:nowrap}
+.label b{display:block;color:var(--ink);font-size:13px;font-weight:600}
+.label[hidden]{display:none}
+
+/* ---------- info + progress panel ---------- */
+.panel{position:fixed;top:60px;left:16px;z-index:15;width:340px;max-width:calc(100vw - 32px);max-height:calc(100vh - 80px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 36px rgba(15,23,42,.12);padding:18px;animation:pop .15s ease}
+.panel[hidden]{display:none}
+@keyframes pop{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.p-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:14px}
+.p-head h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+.p-head p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.p-sec{border-top:1px solid var(--line);padding-top:14px;margin-top:14px}
+.p-big{font-size:26px;font-weight:700;color:var(--navy);margin:2px 0 8px;letter-spacing:-.01em}
+.p-big span{font-size:13px;font-weight:500;color:var(--muted);letter-spacing:0}
+.p-sub{font-size:12px;color:var(--muted);margin-top:6px}
+.p-row{display:grid;grid-template-columns:1fr auto;gap:4px 10px;width:100%;text-align:left;border:0;background:transparent;padding:8px 8px;margin:0 -8px;width:calc(100% + 16px);border-radius:8px}
+.p-row:hover{background:var(--soft)}
+.p-row .nm{font-size:13px;font-weight:600}
+.p-row .ct{font-size:12px;color:var(--muted)}
+.p-row .bar{grid-column:1 / -1}
+.keys{display:grid;gap:6px;font-size:13px;color:var(--muted)}
+.keys div{display:flex;justify-content:space-between;gap:12px}
+kbd{font:inherit;font-size:11px;font-weight:600;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:0 6px}
+.link{border:0;background:none;color:var(--faint);font-size:12px;text-decoration:underline;padding:0;margin-top:14px}
+.link:hover{color:var(--bad)}
+
+/* ---------- info icon + tooltip ---------- */
+.info{position:relative;display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;color:var(--faint);vertical-align:middle;cursor:help;outline-offset:3px}
+.info:hover,.info:focus-visible{color:var(--navy)}
+.info svg{width:16px;height:16px}
+.info .tip{display:none;position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:max-content;max-width:260px;z-index:60;
+  background:var(--ink);color:#fff;font-size:12px;line-height:1.45;font-weight:400;letter-spacing:0;text-transform:none;text-align:left;padding:8px 10px;border-radius:8px;white-space:normal}
+.info:hover .tip,.info:focus .tip{display:block}
+.info.left .tip{left:auto;right:-8px;transform:none}
+.info.right .tip{left:-8px;transform:none}
+.tip kbd{background:rgba(255,255,255,.18);border-color:transparent;color:#fff}
+.tip .row{display:flex;justify-content:space-between;gap:16px}
+
+/* ---------- drill modal (large) ---------- */
+.overlay{position:fixed;inset:0;background:rgba(15,23,42,.6);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:3vh 3vw;z-index:50;animation:fadein .18s ease}
+.overlay[hidden]{display:none}
+@keyframes fadein{from{opacity:0}to{opacity:1}}
+.modal{width:min(1480px,100%);height:min(920px,100%);display:flex;flex-direction:column;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 30px 80px rgba(15,23,42,.35);animation:rise .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+.m-head{display:flex;align-items:center;gap:12px;padding:18px 24px;border-bottom:1px solid var(--line)}
+.m-head h2{margin:0;font-size:20px;font-weight:700;color:var(--navy);letter-spacing:-.01em}
+.m-head p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.mbody{flex:1;min-height:0;display:grid;grid-template-columns:minmax(380px,1fr) 1.2fr}
+.left{padding:32px 40px;overflow:auto;display:flex;flex-direction:column;justify-content:center}
+.left>*{width:100%;max-width:520px;margin-left:auto;margin-right:auto}
+.right{position:relative;border-left:1px solid var(--line);background:#FAFBFC;min-height:0}
+#mini{position:absolute;inset:0;width:100%;height:100%;display:block}
+.mlegend{position:absolute;left:18px;bottom:16px;display:flex;align-items:center;gap:14px;font-size:12px;color:var(--muted);background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:10px;padding:7px 12px}
+.mlegend:empty{display:none}
+.sw{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #B8C2CE;margin-right:6px;vertical-align:-1px}
+@media(max-width:900px){
+  .mbody{grid-template-columns:1fr;grid-template-rows:minmax(160px,34%) 1fr}
+  .right{order:-1;border-left:0;border-bottom:1px solid var(--line)}
+  .left{padding:22px 20px;justify-content:flex-start}
+  .overlay{padding:0}.modal{border-radius:0}
+}
+
+.field{margin-bottom:22px}
+.lbl{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8F8254;margin-bottom:9px}
+select{width:100%;font:inherit;font-size:15px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink)}
+select:focus{outline:2px solid var(--navy);outline-offset:0}
+.btn{border:1px solid var(--navy);background:var(--navy);color:#fff;border-radius:11px;padding:13px 18px;font-size:15px;font-weight:600;width:100%}
+.btn:hover{background:#002A4C}
+.btn.ghost{background:#fff;color:var(--navy)}
+.btn.ghost:hover{background:var(--navy-soft)}
+.btn.plain{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.plain:hover{background:var(--soft)}
+.btn.ok{border-color:var(--ok);background:#fff;color:var(--ok)} .btn.ok:hover{background:var(--ok-soft)}
+.btn.bad{border-color:var(--bad);background:#fff;color:var(--bad)} .btn.bad:hover{background:var(--bad-soft)}
+.btn kbd{font-size:11px;opacity:.7;margin-left:8px;color:inherit;background:transparent;border-color:currentColor}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stack{display:flex;flex-direction:column;gap:12px}
+
+.run-top{display:flex;align-items:center;gap:12px;margin-bottom:28px}
+.run-top .btn{width:auto;padding:6px 10px;font-size:13px}
+.prog{flex:1;height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--navy);transition:width .2s}
+.count{font-size:13px;font-weight:600;color:var(--muted)}
+.q{text-align:center;margin:0 0 28px}
+.q .tag{display:inline-block;font-size:11px;font-weight:600;color:#8F8254;background:var(--gold-soft);border-radius:999px;padding:3px 11px;margin-bottom:12px}
+.q .kind{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.q h3{margin:6px 0 0;font-size:42px;line-height:1.1;font-weight:700;color:var(--navy);letter-spacing:-.02em}
+.flip{min-height:150px;border:1px solid var(--line);background:var(--soft);border-radius:14px;display:grid;place-items:center;text-align:center;padding:12px;color:var(--faint);font-weight:500;width:100%;transition:all .15s}
+.flip.on{background:var(--navy);border-color:var(--navy);color:#fff;font-size:28px;font-weight:700}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:560px){.opts,.row2{grid-template-columns:1fr}.q h3{font-size:32px}}
+.opt{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);background:#fff;border-radius:11px;padding:15px 14px;font-size:15px;font-weight:500}
+.opt:hover:not(:disabled){border-color:var(--navy);background:var(--soft)}
+.opt .n{color:var(--faint);font-weight:600;font-size:13px}
+.opt.right{border-color:var(--ok);background:var(--ok-soft)}
+.opt.wrong{border-color:var(--bad);background:var(--bad-soft)}
+.opt:disabled{cursor:default}
+input[type=text]{width:100%;font:inherit;font-size:18px;padding:14px 16px;border:1px solid var(--line);border-radius:11px}
+input[type=text]:focus{outline:2px solid var(--navy);outline-offset:0;border-color:var(--navy)}
+.fb{border-radius:11px;padding:12px 14px;font-size:15px}
+.fb.ok{background:var(--ok-soft);color:var(--ok)} .fb.bad{background:var(--bad-soft);color:var(--bad)}
+.done{text-align:center}
+.done .pct{font-size:60px;font-weight:700;color:var(--navy);letter-spacing:-.03em;margin:4px 0}
+.review{background:var(--gold-soft);border-radius:12px;padding:14px 16px;margin:18px 0;text-align:left}
+.review h4{margin:0 0 8px;font-size:13px;color:var(--navy)}
+.review ul{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:13px}
+</style>
+</head>
+<body>
+<canvas id="map" class="intro" aria-label="World map. Press 1 to 6 to open a continent, or press C for the continent list."></canvas>
+
+<div class="float tl"><button class="icon-btn" id="info-btn" aria-label="About and progress" aria-expanded="false" aria-controls="panel"></button></div>
+<div class="panel" id="panel" hidden></div>
+<div class="float tr seg" role="group" aria-label="Map view">
+  <button id="v-flat" aria-pressed="false">Flat</button>
+  <button id="v-globe" aria-pressed="true">Globe</button>
+</div>
+
+<div class="tools" id="tools">
+  <button class="icon-btn" id="spin" title="Toggle auto-spin" aria-pressed="true" aria-label="Toggle auto-spin"></button>
+  <button class="icon-btn" id="reset" title="Reset view" aria-label="Reset view"></button>
+</div>
+
+<div class="hint" id="hint">Click a continent to begin</div>
+<button class="handle" id="handle" aria-label="Show continent list" aria-expanded="false"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l5-5 5 5"/></svg></button>
+<div class="dock" id="dock" aria-label="Continents"></div>
+
+<div class="label" id="label" hidden></div>
+<div class="overlay" id="overlay" hidden><div class="modal" id="modal" role="dialog" aria-modal="true"></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<script>
+/* ============ DATA ============ */
+// E(country, capital, alt country names, alt capital names, subregion)
+const E=(k,c,ak=[],ac=[],r)=>({k,c,ak,ac,r});
+const CONT={
+ Africa:[
+  E("Morocco","Rabat",[],[],"North"),E("Algeria","Algiers",[],[],"North"),E("Tunisia","Tunis",[],[],"North"),E("Libya","Tripoli",[],[],"North"),E("Egypt","Cairo",[],[],"North"),E("Sudan","Khartoum",[],[],"North"),
+  E("Mauritania","Nouakchott",[],[],"West"),E("Senegal","Dakar",[],[],"West"),E("The Gambia","Banjul",["Gambia"],[],"West"),E("Cabo Verde","Praia",["Cape Verde"],[],"West"),E("Guinea-Bissau","Bissau",[],[],"West"),E("Guinea","Conakry",[],[],"West"),E("Sierra Leone","Freetown",[],[],"West"),E("Liberia","Monrovia",[],[],"West"),E("Côte d'Ivoire","Yamoussoukro",["Ivory Coast"],["Abidjan"],"West"),E("Ghana","Accra",[],[],"West"),E("Togo","Lomé",[],[],"West"),E("Benin","Porto-Novo",[],["Cotonou"],"West"),E("Nigeria","Abuja",[],[],"West"),E("Niger","Niamey",[],[],"West"),E("Mali","Bamako",[],[],"West"),E("Burkina Faso","Ouagadougou",[],[],"West"),
+  E("Chad","N'Djamena",[],[],"Central"),E("Cameroon","Yaoundé",[],[],"Central"),E("Central African Republic","Bangui",["CAR"],[],"Central"),E("Equatorial Guinea","Ciudad de la Paz",[],["Malabo"],"Central"),E("Gabon","Libreville",[],[],"Central"),E("São Tomé and Príncipe","São Tomé",["Sao Tome"],[],"Central"),E("Rep. of the Congo","Brazzaville",["Republic of the Congo","Congo-Brazzaville","Congo"],[],"Central"),E("DR Congo","Kinshasa",["DRC","Democratic Republic of the Congo","Congo-Kinshasa"],[],"Central"),E("Angola","Luanda",[],[],"Central"),
+  E("Eritrea","Asmara",[],[],"East"),E("Djibouti","Djibouti",[],[],"East"),E("Ethiopia","Addis Ababa",[],[],"East"),E("South Sudan","Juba",[],[],"East"),E("Somalia","Mogadishu",[],[],"East"),E("Uganda","Kampala",[],[],"East"),E("Kenya","Nairobi",[],[],"East"),E("Rwanda","Kigali",[],[],"East"),E("Burundi","Gitega",[],["Bujumbura"],"East"),E("Tanzania","Dodoma",[],["Dar es Salaam"],"East"),E("Seychelles","Victoria",[],[],"East"),E("Comoros","Moroni",[],[],"East"),E("Madagascar","Antananarivo",[],[],"East"),E("Mauritius","Port Louis",[],[],"East"),
+  E("Malawi","Lilongwe",[],[],"Southern"),E("Zambia","Lusaka",[],[],"Southern"),E("Zimbabwe","Harare",[],[],"Southern"),E("Mozambique","Maputo",[],[],"Southern"),E("Namibia","Windhoek",[],[],"Southern"),E("Botswana","Gaborone",[],[],"Southern"),E("South Africa","Pretoria",[],["Cape Town","Bloemfontein"],"Southern"),E("Eswatini","Mbabane",["Swaziland"],["Lobamba"],"Southern"),E("Lesotho","Maseru",[],[],"Southern")
+ ],
+ Europe:[
+  E("Albania","Tirana"),E("Andorra","Andorra la Vella"),E("Austria","Vienna"),E("Belarus","Minsk"),E("Belgium","Brussels"),E("Bosnia and Herzegovina","Sarajevo",["Bosnia"]),E("Bulgaria","Sofia"),E("Croatia","Zagreb"),E("Cyprus","Nicosia"),E("Czechia","Prague",["Czech Republic"]),E("Denmark","Copenhagen"),E("Estonia","Tallinn"),E("Finland","Helsinki"),E("France","Paris"),E("Germany","Berlin"),E("Greece","Athens"),E("Hungary","Budapest"),E("Iceland","Reykjavik"),E("Ireland","Dublin"),E("Italy","Rome"),E("Latvia","Riga"),E("Liechtenstein","Vaduz"),E("Lithuania","Vilnius"),E("Luxembourg","Luxembourg City",[],["Luxembourg"]),E("Malta","Valletta"),E("Moldova","Chișinău",[],["Chisinau"]),E("Monaco","Monaco"),E("Montenegro","Podgorica"),E("Netherlands","Amsterdam",["Holland"]),E("North Macedonia","Skopje",["Macedonia"]),E("Norway","Oslo"),E("Poland","Warsaw"),E("Portugal","Lisbon"),E("Romania","Bucharest"),E("Russia","Moscow"),E("San Marino","San Marino"),E("Serbia","Belgrade"),E("Slovakia","Bratislava"),E("Slovenia","Ljubljana"),E("Spain","Madrid"),E("Sweden","Stockholm"),E("Switzerland","Bern",[],["Berne"]),E("Ukraine","Kyiv",[],["Kiev"]),E("United Kingdom","London",["UK","Britain","Great Britain"]),E("Vatican City","Vatican City",["Vatican","Holy See"])
+ ],
+ Asia:[
+  E("Afghanistan","Kabul"),E("Armenia","Yerevan"),E("Azerbaijan","Baku"),E("Bahrain","Manama"),E("Bangladesh","Dhaka"),E("Bhutan","Thimphu"),E("Brunei","Bandar Seri Begawan"),E("Cambodia","Phnom Penh"),E("China","Beijing",[],["Peking"]),E("Georgia","Tbilisi"),E("India","New Delhi",[],["Delhi"]),E("Indonesia","Jakarta"),E("Iran","Tehran"),E("Iraq","Baghdad"),E("Israel","Jerusalem"),E("Japan","Tokyo"),E("Jordan","Amman"),E("Kazakhstan","Astana",[],["Nur-Sultan"]),E("Kuwait","Kuwait City"),E("Kyrgyzstan","Bishkek"),E("Laos","Vientiane"),E("Lebanon","Beirut"),E("Malaysia","Kuala Lumpur"),E("Maldives","Malé",[],["Male"]),E("Mongolia","Ulaanbaatar",[],["Ulan Bator"]),E("Myanmar","Naypyidaw",["Burma"],["Nay Pyi Taw"]),E("Nepal","Kathmandu"),E("North Korea","Pyongyang"),E("Oman","Muscat"),E("Pakistan","Islamabad"),E("Palestine","Ramallah",[],["East Jerusalem"]),E("Philippines","Manila"),E("Qatar","Doha"),E("Saudi Arabia","Riyadh"),E("Singapore","Singapore"),E("South Korea","Seoul"),E("Sri Lanka","Sri Jayawardenepura Kotte",[],["Kotte","Colombo"]),E("Syria","Damascus"),E("Tajikistan","Dushanbe"),E("Thailand","Bangkok"),E("Timor-Leste","Dili",["East Timor"]),E("Turkey","Ankara",["Türkiye","Turkiye"]),E("Turkmenistan","Ashgabat"),E("United Arab Emirates","Abu Dhabi",["UAE"]),E("Uzbekistan","Tashkent"),E("Vietnam","Hanoi"),E("Yemen","Sana'a",[],["Sanaa"])
+ ],
+ "North America":[
+  E("Antigua and Barbuda","St. John's",[],["Saint John's"]),E("Bahamas","Nassau",["The Bahamas"]),E("Barbados","Bridgetown"),E("Belize","Belmopan"),E("Canada","Ottawa"),E("Costa Rica","San José",[],["San Jose"]),E("Cuba","Havana"),E("Dominica","Roseau"),E("Dominican Republic","Santo Domingo"),E("El Salvador","San Salvador"),E("Grenada","St. George's",[],["Saint George's"]),E("Guatemala","Guatemala City"),E("Haiti","Port-au-Prince"),E("Honduras","Tegucigalpa"),E("Jamaica","Kingston"),E("Mexico","Mexico City"),E("Nicaragua","Managua"),E("Panama","Panama City"),E("Saint Kitts and Nevis","Basseterre",["St. Kitts and Nevis"]),E("Saint Lucia","Castries",["St. Lucia"]),E("Saint Vincent and the Grenadines","Kingstown",["St. Vincent and the Grenadines"]),E("Trinidad and Tobago","Port of Spain"),E("United States","Washington, D.C.",["USA","US","United States of America"],["Washington","Washington DC"])
+ ],
+ "South America":[
+  E("Argentina","Buenos Aires"),E("Bolivia","Sucre",[],["La Paz"]),E("Brazil","Brasília",[],["Brasilia"]),E("Chile","Santiago"),E("Colombia","Bogotá",[],["Bogota"]),E("Ecuador","Quito"),E("Guyana","Georgetown"),E("Paraguay","Asunción",[],["Asuncion"]),E("Peru","Lima"),E("Suriname","Paramaribo"),E("Uruguay","Montevideo"),E("Venezuela","Caracas")
+ ],
+ Oceania:[
+  E("Australia","Canberra"),E("Fiji","Suva"),E("Kiribati","Tarawa",[],["South Tarawa"]),E("Marshall Islands","Majuro"),E("Micronesia","Palikir"),E("Nauru","Yaren"),E("New Zealand","Wellington"),E("Palau","Ngerulmud"),E("Papua New Guinea","Port Moresby"),E("Samoa","Apia"),E("Solomon Islands","Honiara"),E("Tonga","Nuku'alofa",[],["Nukualofa"]),E("Tuvalu","Funafuti"),E("Vanuatu","Port Vila")
+ ]
+};
+const CONT_NAMES=Object.keys(CONT);
+const DATA=CONT_NAMES.flatMap(cn=>CONT[cn].map(d=>({...d,cn})));
+
+// atlas name -> data name where they differ
+const ATLAS_ALIAS={"Bosnia and Herz.":"Bosnia and Herzegovina","Central African Rep.":"Central African Republic","Dem. Rep. Congo":"DR Congo","Dominican Rep.":"Dominican Republic","Eq. Guinea":"Equatorial Guinea","eSwatini":"Eswatini","Gambia":"The Gambia","Macedonia":"North Macedonia","Congo":"Rep. of the Congo","S. Sudan":"South Sudan","Solomon Is.":"Solomon Islands","United States of America":"United States"};
+// map shapes that are not drilled, assigned to a continent for highlighting only
+const TERRITORY={"W. Sahara":"Africa","Somaliland":"Africa","Kosovo":"Europe","N. Cyprus":"Europe","Taiwan":"Asia","Greenland":"North America","Puerto Rico":"North America","Falkland Is.":"South America","New Caledonia":"Oceania","Fr. S. Antarctic Lands":"Antarctica","Antarctica":"Antarctica"};
+
+
+// approximate [lon, lat] for countries too small to exist in the 110m map
+const MARK={"Cabo Verde":[-23.5,15.0],"São Tomé and Príncipe":[6.7,0.3],"Seychelles":[55.5,-4.7],"Comoros":[43.3,-11.7],"Mauritius":[57.5,-20.2],
+ "Andorra":[1.55,42.55],"Liechtenstein":[9.55,47.15],"Malta":[14.4,35.9],"Monaco":[7.4,43.74],"San Marino":[12.45,43.94],"Vatican City":[12.45,41.9],
+ "Bahrain":[50.55,26.05],"Maldives":[73.5,3.2],"Singapore":[103.8,1.35],
+ "Antigua and Barbuda":[-61.8,17.1],"Barbados":[-59.55,13.2],"Dominica":[-61.35,15.4],"Grenada":[-61.7,12.1],"Saint Kitts and Nevis":[-62.75,17.35],"Saint Lucia":[-60.98,13.9],"Saint Vincent and the Grenadines":[-61.2,13.2],
+ "Kiribati":[173,1.4],"Marshall Islands":[171,7.1],"Micronesia":[158.2,6.9],"Nauru":[166.9,-0.53],"Palau":[134.6,7.5],"Samoa":[-172.2,-13.8],"Tonga":[-175.2,-21.2],"Tuvalu":[179.2,-8.5]};
+// bounding corners used to frame each continent in the drill map
+const MINI={
+ Africa:[[-26,38],[60,38],[60,-36],[-26,-36]],
+ Europe:[[-26,71],[45,71],[45,34],[-26,34]],
+ Asia:[[25,-11],[146,-11],[146,55],[25,55]],
+ "North America":[[-170,6],[-50,6],[-50,72],[-170,72]],
+ "South America":[[-82,13],[-34,13],[-34,-56],[-82,-56]],
+ Oceania:[[110,12],[-150,12],[-150,-48],[110,-48]]
+};
+const MINI_ROT={Oceania:[-150,0]};
+
+/* ============ PROGRESS ============ */
+const KEY="capitals.progress.v1";
+let prog={}; try{prog=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(prog))}catch(e){}};
+const lvl=d=>prog[d.k]||0;                         // 0 new · 1 learning · 2-3 mastered
+const mastered=d=>lvl(d)>=2;
+const stats=cn=>{const a=CONT[cn];const m=a.filter(mastered).length;const l=a.filter(d=>lvl(d)===1).length;
+  return{total:a.length,mastered:m,learning:l,frac:a.reduce((s,d)=>s+lvl(d)/3,0)/a.length}};
+const record=(d,ok)=>{prog[d.k]=ok?Math.min(3,lvl(d)+1):Math.max(0,lvl(d)-1);save()};
+const dataByName=Object.fromEntries(DATA.map(d=>[d.k,d]));
+
+/* ============ HELPERS ============ */
+const h=(tag,props={},...kids)=>{const e=document.createElement(tag);
+  for(const[k,v]of Object.entries(props||{})){
+    if(k==="class")e.className=v;else if(k.startsWith("on"))e.addEventListener(k.slice(2),v);
+    else if(k.startsWith("aria-")&&typeof v==="boolean")e.setAttribute(k,String(v));
+    else if(k==="html")e.innerHTML=v;else if(v===true)e.setAttribute(k,"");else if(v!==false&&v!=null)e.setAttribute(k,v)}
+  kids.flat(9).forEach(c=>c!=null&&c!==false&&e.append(c.nodeType?c:document.createTextNode(c)));return e};
+const $=id=>document.getElementById(id);
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+const lev=(a,b)=>{const m=[...Array(a.length+1)].map((_,i)=>[i,...Array(b.length).fill(0)]);for(let j=1;j<=b.length;j++)m[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length]};
+const INFO_SVG='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="6.6"/><path d="M8 7.2v4" stroke-linecap="round"/><circle cx="8" cy="4.9" r=".5" fill="currentColor"/></svg>';
+const info=(content,cls="")=>{const e=h("span",{class:"info "+cls,tabindex:"0",role:"note"});e.innerHTML=INFO_SVG;const t=h("span",{class:"tip"});if(typeof content==="string")t.innerHTML=content;else t.append(content);e.append(t);return e};
+
+/* ============ MAP ============ */
+const canvas=$("map"),ctx=canvas.getContext("2d");
+const reduced=matchMedia("(prefers-reduced-motion: reduce)").matches;
+let view="globe",W=0,H=0,dpr=1,zoom=1;
+const GLOBE_HOME=[-15,-25,0];
+const INTRO_MS=1800;
+let rotate=[GLOBE_HOME[0]-(reduced?0:58),GLOBE_HOME[1],0];
+let introStart=reduced?-1e9:null;
+let autoSpin=!reduced;
+let hover=null,lastTouch=0,dragging=false,dirty=true,modalOpen=false;
+let continents=[],shapes=[],innerMesh,contMesh,graticule=d3.geoGraticule10();
+const flatProj=d3.geoNaturalEarth1(),globeProj=d3.geoOrthographic().clipAngle(90).precision(.4);
+const proj=()=>view==="flat"?flatProj:globeProj;
+const introK=()=>{if(introStart==null)return .84;const p=Math.min(1,(performance.now()-introStart)/INTRO_MS);return .84+.16*(1-Math.pow(1-p,3))};
+let dockInset=0,dockTarget=0;                       // px the map gives up at the bottom while the continent list is open
+const availH=()=>H-dockInset;
+const globeScale=()=>Math.min(W,availH())/2*.9*zoom*introK();
+
+function setup(){
+  W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2);
+  canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);
+  layout();
+}
+function layout(){
+  // flat: as wide as the window allows, centred, no frame
+  const sph={type:"Sphere"};
+  const AH=availH();
+  flatProj.fitWidth(W-16,sph);let b=d3.geoPath(flatProj).bounds(sph);
+  if(b[1][1]-b[0][1]>AH-16){flatProj.fitHeight(AH-16,sph);b=d3.geoPath(flatProj).bounds(sph)}
+  const t=flatProj.translate();
+  flatProj.translate([t[0]+W/2-(b[0][0]+b[1][0])/2,t[1]+AH/2-(b[0][1]+b[1][1])/2]);
+  globeProj.translate([W/2,AH/2]).scale(globeScale()).rotate(rotate);
+  dirty=true;
+}
+
+function buildGeo(topo){
+  const geoms=[],contOf=new Map(),nameOf=new Map();
+  const add=(g,cn,n)=>{geoms.push(g);contOf.set(g,cn);nameOf.set(g,n)};
+  for(const g of topo.objects.countries.geometries){
+    const n=g.properties.name,dn=ATLAS_ALIAS[n]||n;
+    const hit=dataByName[dn];const cn=hit?hit.cn:TERRITORY[n];
+    if(!cn)console.warn("unassigned map shape:",n);
+    // French Guiana is part of the France shape; send it to South America
+    if(n==="France"&&g.type==="MultiPolygon"){
+      g.arcs.forEach(a=>{const poly={type:"Polygon",arcs:a};
+        const c=d3.geoCentroid(topojson.feature(topo,poly));
+        if(c[0]<-30)add(poly,"South America",null);else add(poly,"Europe","France")});
+    }else add(g,cn||"Antarctica",hit?dn:null);
+  }
+  continents=[...CONT_NAMES,"Antarctica"].map(cn=>({name:cn,geo:topojson.merge(topo,geoms.filter(g=>contOf.get(g)===cn))}));
+  shapes=geoms.map(g=>({n:nameOf.get(g),cn:contOf.get(g),feat:topojson.feature(topo,g)}));
+  const col={type:"GeometryCollection",geometries:geoms};
+  innerMesh=topojson.mesh(topo,col,(a,b)=>a!==b&&contOf.get(a)===contOf.get(b));
+  contMesh=topojson.mesh(topo,col,(a,b)=>a===b||contOf.get(a)!==contOf.get(b));
+}
+
+function draw(){
+  dirty=false;
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);
+  if(!continents.length)return;
+  const P=proj();if(view==="globe")P.translate([W/2,availH()/2]).rotate(rotate).scale(globeScale());
+  const path=d3.geoPath(P,ctx);
+  if(view==="globe"){
+    ctx.beginPath();path({type:"Sphere"});ctx.fillStyle="#F6F8FB";ctx.fill();
+    ctx.beginPath();path(graticule);ctx.strokeStyle="#E3E8EF";ctx.lineWidth=.5;ctx.stroke();
+  }
+  for(const c of continents){
+    ctx.beginPath();path(c.geo);ctx.fillStyle=c.name==="Antarctica"?"#F1F4F8":"#FFFFFF";ctx.fill();
+    if(c.name==="Antarctica")continue;
+    const f=stats(c.name).frac;
+    if(f>0){ctx.fillStyle=`rgba(0,48,87,${.1+.6*f})`;ctx.fill()}
+    if(hover===c.name){ctx.fillStyle="rgba(179,163,105,.42)";ctx.fill()}
+  }
+  ctx.beginPath();path(innerMesh);ctx.strokeStyle="#CBD3DD";ctx.lineWidth=.6;ctx.stroke();
+  ctx.beginPath();path(contMesh);ctx.strokeStyle="#1E293B";ctx.lineWidth=1;ctx.lineJoin="round";ctx.stroke();
+  if(view==="globe"){ctx.beginPath();path({type:"Sphere"});ctx.strokeStyle="#1E293B";ctx.lineWidth=1.2;ctx.stroke()}
+}
+
+function pick(x,y){
+  const P=proj();const ll=P.invert([x,y]);if(!ll||!isFinite(ll[0])||!isFinite(ll[1]))return null;
+  if(view==="globe"){const dx=x-W/2,dy=y-availH()/2,r=P.scale();if(dx*dx+dy*dy>r*r)return null}
+  for(const c of continents){if(c.name!=="Antarctica"&&d3.geoContains(c.geo,ll))return c.name}
+  return null;
+}
+
+/* globe drag (quaternion / trackball so every axis spins) */
+const R=Math.PI/180;
+const vq={
+ fromEuler(e){const l=e[0]/2*R,p=e[1]/2*R,g=(e[2]||0)/2*R,sl=Math.sin(l),cl=Math.cos(l),sp=Math.sin(p),cp=Math.cos(p),sg=Math.sin(g),cg=Math.cos(g);
+  return[cl*cp*cg+sl*sp*sg,sl*cp*cg-cl*sp*sg,cl*sp*cg+sl*cp*sg,cl*cp*sg-sl*sp*cg]},
+ cart(e){const l=e[0]*R,p=e[1]*R,cp=Math.cos(p);return[cp*Math.cos(l),cp*Math.sin(l),Math.sin(p)]},
+ toEuler(q){return[Math.atan2(2*(q[0]*q[1]+q[2]*q[3]),1-2*(q[1]*q[1]+q[2]*q[2]))/R,Math.asin(Math.max(-1,Math.min(1,2*(q[0]*q[2]-q[3]*q[1]))))/R,Math.atan2(2*(q[0]*q[3]+q[1]*q[2]),1-2*(q[2]*q[2]+q[3]*q[3]))/R]},
+ delta(a,b){const w=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],l=Math.hypot(...w);if(!l)return[1,0,0,0];
+  const t=Math.acos(Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2])))/2,s=Math.sin(t)/l;return[Math.cos(t),w[2]*s,-w[1]*s,w[0]*s]},
+ mul(a,b){return[a[0]*b[0]-a[1]*b[1]-a[2]*b[2]-a[3]*b[3],a[0]*b[1]+a[1]*b[0]+a[2]*b[3]-a[3]*b[2],a[0]*b[2]-a[1]*b[3]+a[2]*b[0]+a[3]*b[1],a[0]*b[3]+a[1]*b[2]-a[2]*b[1]+a[3]*b[0]]}
+};
+let drag=null;
+const local=e=>{const r=canvas.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+const touched=()=>document.body.classList.add("touched");
+
+canvas.addEventListener("pointerdown",e=>{
+  if(modalOpen)return;
+  touched();closePanel();
+  const pt=local(e);drag={pt,moved:false,id:e.pointerId};
+  if(view==="globe"){
+    globeProj.rotate(rotate);const ll=globeProj.invert(pt);
+    drag.v0=vq.cart(ll);drag.q0=vq.fromEuler(rotate);drag.r0=[...rotate];
+    canvas.setPointerCapture(e.pointerId);
+  }
+});
+canvas.addEventListener("pointermove",e=>{
+  const pt=local(e);
+  if(drag&&view==="globe"){
+    if(Math.hypot(pt[0]-drag.pt[0],pt[1]-drag.pt[1])>4){drag.moved=true;dragging=true;canvas.className="dragging"}
+    if(drag.moved){
+      const ll=globeProj.rotate(drag.r0).invert(pt);
+      const q1=vq.mul(drag.q0,vq.delta(drag.v0,vq.cart(ll)));
+      rotate=vq.toEuler(q1);globeProj.rotate(rotate);dirty=true;lastTouch=performance.now();
+    }
+    showLabel(null,e);return;
+  }
+  updateHover(pt,e);
+});
+canvas.addEventListener("pointerup",e=>{
+  if(!drag)return;
+  const wasClick=!drag.moved;const pt=local(e);drag=null;dragging=false;lastTouch=performance.now();
+  if(wasClick&&!modalOpen){const c=pick(pt[0],pt[1]);if(c)openDrill(c)}
+  canvas.className=view==="globe"?"grab":"";
+});
+canvas.addEventListener("pointerleave",()=>{if(!drag){setHover(null);showLabel(null)}});
+canvas.addEventListener("wheel",e=>{
+  if(view!=="globe")return;e.preventDefault();
+  zoom=Math.max(.7,Math.min(3,zoom*Math.exp(-e.deltaY*.0015)));dirty=true;lastTouch=performance.now();
+},{passive:false});
+
+function updateHover(pt,e){const c=pick(pt[0],pt[1]);setHover(c);showLabel(c,e);if(c)touched();canvas.className=c?"pointer":(view==="globe"?"grab":"")}
+function setHover(c){if(hover!==c){hover=c;dirty=true;document.querySelectorAll(".chip").forEach(el=>el.classList.toggle("hot",el.dataset.c===c))}}
+function showLabel(c,e){
+  const el=$("label");if(!c||modalOpen){el.hidden=true;return}
+  const s=stats(c);el.innerHTML=`<b>${c}</b>${s.total} countries · ${s.mastered} mastered · click to drill`;
+  el.hidden=false;el.style.left=e.clientX+"px";el.style.top=e.clientY+"px";
+}
+
+function frame(t){
+  if(Math.abs(dockInset-dockTarget)>.4){dockInset+=(dockTarget-dockInset)*.2;if(Math.abs(dockInset-dockTarget)<=.4)dockInset=dockTarget;layout()}
+  if(view==="globe"){
+    if(introStart!=null&&t-introStart<INTRO_MS){
+      const p=Math.max(0,(t-introStart)/INTRO_MS);
+      rotate=[rotate[0]+1.6*Math.pow(1-p,2),rotate[1],rotate[2]];dirty=true;
+    }else if(autoSpin&&!dragging&&!hover&&!modalOpen&&!document.hidden&&t-lastTouch>1500){rotate=[rotate[0]+.12,rotate[1],rotate[2]];dirty=true}
+  }
+  if(introStart!=null&&t-introStart<INTRO_MS)dirty=true;
+  if(dirty)draw();
+  requestAnimationFrame(frame);
+}
+
+function setView(v){
+  if(v===view)return;
+  canvas.classList.add("fade");
+  setTimeout(()=>{
+    view=v;setHover(null);showLabel(null);
+    $("v-flat").setAttribute("aria-pressed",v==="flat");$("v-globe").setAttribute("aria-pressed",v==="globe");
+    $("tools").hidden=v!=="globe";canvas.className=v==="globe"?"grab fade":"fade";
+    setup();draw();requestAnimationFrame(()=>canvas.classList.remove("fade"));
+  },150);
+}
+$("v-flat").onclick=()=>setView("flat");$("v-globe").onclick=()=>setView("globe");
+const paintSpin=()=>{$("spin").setAttribute("aria-pressed",autoSpin)};
+$("spin").onclick=()=>{autoSpin=!autoSpin;paintSpin()};
+$("reset").onclick=()=>{rotate=[...GLOBE_HOME];zoom=1;setup()};
+paintSpin();
+$("spin").innerHTML='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.5v3h-3"/></svg>';
+$("reset").innerHTML='<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2.3M8 12.2v2.3M1.5 8h2.3M12.2 8h2.3"/></svg>';
+addEventListener("resize",()=>{setup();if(modalOpen)drawMini()});
+
+/* ============ INFO / PROGRESS PANEL ============ */
+$("info-btn").innerHTML=INFO_SVG.replace('<svg ','<svg width="18" height="18" ');
+function renderPanel(){
+  const p=$("panel");p.innerHTML="";
+  const total=DATA.length,m=DATA.filter(mastered).length,l=DATA.filter(d=>lvl(d)===1).length;
+  p.append(
+    h("div",{class:"p-head"},
+      h("div",{},h("h1",{},"Capitals"),h("p",{},`${total} countries · ${CONT_NAMES.length} continents`)),
+      h("button",{class:"icon-btn","aria-label":"Close",onclick:closePanel},"✕")),
+    h("div",{class:"p-sec",style:"margin-top:0;border-top:0;padding-top:0"},
+      h("div",{class:"lbl"},"Your progress",info("Darker on the map means you know more of that continent. A country counts as mastered after you get it right twice; a miss steps it back. Progress is saved in this browser.","right")),
+      h("div",{class:"p-big"},m,h("span",{}," / "+total+" mastered")),
+      h("div",{class:"bar"},h("i",{class:"learn",style:`width:${(m+l)/total*100}%`}),h("i",{style:`width:${m/total*100}%`})),
+      h("div",{class:"p-sub"},`${l} learning`)),
+    h("div",{class:"p-sec"},
+      CONT_NAMES.map(cn=>{const s=stats(cn);
+        return h("button",{class:"p-row",onclick:()=>{closePanel();openDrill(cn)},onmouseenter:()=>setHover(cn),onmouseleave:()=>setHover(null)},
+          h("span",{class:"nm"},cn),h("span",{class:"ct"},`${s.mastered} / ${s.total}`),
+          h("span",{class:"bar"},h("i",{class:"learn",style:`width:${(s.mastered+s.learning)/s.total*100}%`}),h("i",{style:`width:${s.mastered/s.total*100}%`})))})),
+    h("div",{class:"p-sec"},h("div",{class:"lbl"},"Shortcuts"),
+      h("div",{class:"keys"},
+        h("div",{},h("span",{},"Continent list"),h("kbd",{},"C")),
+        h("div",{},h("span",{},"Open a continent"),h("span",{},h("kbd",{},"1"),"–",h("kbd",{},"6"))),
+        h("div",{},h("span",{},"Flat / Globe"),h("kbd",{},"F")),
+        h("div",{},h("span",{},"This panel"),h("kbd",{},"I")),
+        h("div",{},h("span",{},"Close"),h("kbd",{},"Esc"))),
+      h("div",{class:"p-sub",style:"margin-top:10px"},"Globe: drag to spin in any direction, scroll to zoom. Use the arrow at the bottom (or C) for the continent list.")),
+    h("button",{class:"link",onclick:()=>{if(confirm("Reset all saved progress?")){prog={};save();renderDock();renderPanel();dirty=true}}},"Reset all progress"));
+}
+function openPanel(){renderPanel();$("panel").hidden=false;$("info-btn").setAttribute("aria-expanded","true")}
+function closePanel(){if($("panel").hidden)return;$("panel").hidden=true;$("info-btn").setAttribute("aria-expanded","false")}
+const panelOpen=()=>!$("panel").hidden;
+$("info-btn").onclick=()=>panelOpen()?closePanel():openPanel();
+
+/* ============ CONTINENT DOCK ============ */
+function renderDock(){
+  const box=$("dock");box.innerHTML="";
+  CONT_NAMES.forEach((cn,i)=>{
+    const s=stats(cn);
+    box.append(h("button",{class:"chip","data-c":cn,onclick:()=>openDrill(cn),onmouseenter:()=>setHover(cn),onmouseleave:()=>setHover(null),onfocus:()=>setHover(cn),onblur:()=>setHover(null)},
+      h("span",{class:"top"},h("span",{class:"nm"},cn),h("kbd",{},i+1)),
+      h("span",{class:"ct"},`${s.mastered} / ${s.total} mastered`),
+      h("span",{class:"bar"},h("i",{class:"learn",style:`width:${(s.mastered+s.learning)/s.total*100}%`}),h("i",{style:`width:${s.mastered/s.total*100}%`}))));
+  });
+}
+const dockEl=$("dock");
+const dockOpen=()=>dockEl.classList.contains("show");
+function dockShow(v){
+  if(v){const dh=dockEl.offsetHeight||90;document.documentElement.style.setProperty("--dock-h",dh+"px");dockTarget=dh+16+34}
+  else dockTarget=0;
+  dockEl.classList.toggle("show",v);$("handle").setAttribute("aria-expanded",v);
+  $("handle").setAttribute("aria-label",v?"Hide continent list":"Show continent list");
+  if(v)touched();
+}
+$("handle").onclick=()=>dockShow(!dockOpen());
+
+/* ============ DRILL ============ */
+const D={cn:null,screen:"setup",mi:0,dir:"c2k",batch:"all",queue:[],i:0,res:[],flipped:false,sel:null,fb:null,opts:[]};
+const MODES=["flash","mc","type"];
+const MODE_NAMES=["Flashcards","Multiple choice","Type it"];
+const batchItems=(cn,k)=>{const a=CONT[cn];
+  if(k==="all")return a;if(k==="rand")return shuffle(a).slice(0,10);
+  if(k==="weak")return[...a].sort((x,y)=>lvl(x)-lvl(y)||Math.random()-.5).slice(0,10);
+  if(k.startsWith("r:"))return a.filter(d=>d.r===k.slice(2));
+  const n=+k.slice(2);return a.slice(n*10,n*10+10)};
+
+const miniRO=new ResizeObserver(()=>{if(modalOpen)drawMini()});
+function buildShell(){
+  const m=$("modal");m.innerHTML="";
+  const right=h("div",{class:"right",id:"right"},h("canvas",{id:"mini"}),h("div",{class:"mlegend",id:"mlegend"}));
+  m.append(h("div",{id:"mhead"}),h("div",{class:"mbody"},h("div",{class:"left",id:"left"}),right));
+  miniRO.disconnect();miniRO.observe(right);
+}
+function openDrill(cn){
+  closePanel();dockShow(false);
+  D.cn=cn;D.screen="setup";modalOpen=true;setHover(null);showLabel(null);touched();
+  buildShell();$("overlay").hidden=false;renderModal();
+}
+function closeDrill(){
+  modalOpen=false;$("overlay").hidden=true;miniRO.disconnect();lastTouch=performance.now();
+  renderDock();dirty=true;setHover(null);
+}
+$("overlay").addEventListener("pointerdown",e=>{if(e.target===$("overlay"))closeDrill()});
+
+function startRun(items){D.queue=shuffle(items);D.i=0;D.res=[];resetCard();D.screen="run";renderModal()}
+function resetCard(){D.flipped=false;D.sel=null;D.fb=null;D.opts=[]}
+function cur(){return D.queue[D.i]}
+function mark(ok){D.res.push({it:cur(),ok});record(cur(),ok)}
+function next(){if(D.i+1>=D.queue.length)D.screen="done";else{D.i++;resetCard();prepOpts()}renderModal()}
+function prepOpts(){
+  if(MODES[D.mi]!=="mc")return;const q=cur(),c2k=D.dir==="c2k";
+  const pool=shuffle(DATA.filter(d=>d!==q&&d.cn===q.cn)).slice(0,3);
+  D.opts=shuffle([q,...pool]).map(d=>c2k?d.c:d.k);
+}
+const answerOf=q=>D.dir==="c2k"?q.c:q.k;
+
+function renderModal(){
+  const s=stats(D.cn),dirName=D.dir==="c2k"?"Country → Capital":"Capital → Country";
+  const sub=D.screen==="setup"?`${s.total} countries · ${s.mastered} mastered · ${s.learning} learning`:`${MODE_NAMES[D.mi]} · ${dirName}`;
+  const hd=$("mhead");hd.innerHTML="";
+  hd.append(h("div",{class:"m-head"},
+    h("div",{style:"flex:1"},h("h2",{},`${D.cn} Capitals`),h("p",{},sub)),
+    info(`<div class="row"><span>Flip / reveal</span><span><kbd>Space</kbd></span></div>
+      <div class="row"><span>Got it / Missed</span><span><kbd>→</kbd> <kbd>←</kbd></span></div>
+      <div class="row"><span>Pick answer</span><span><kbd>1</kbd>–<kbd>4</kbd></span></div>
+      <div class="row"><span>Check / Next</span><span><kbd>Enter</kbd></span></div>
+      <div class="row"><span>Close</span><span><kbd>Esc</kbd></span></div>`,"left"),
+    h("button",{class:"icon-btn","aria-label":"Close",onclick:closeDrill},"✕")));
+  const left=$("left");left.innerHTML="";
+  const views={setup:setupView,run:runView,done:doneView};
+  left.append(...views[D.screen]().filter(Boolean));
+  left.scrollTop=0;
+  const lg=$("mlegend");lg.innerHTML="";
+  if(D.screen!=="run")lg.innerHTML='<span><i class="sw" style="background:#fff"></i>Not started</span><span><i class="sw" style="background:rgba(179,163,105,.55)"></i>Learning</span><span><i class="sw" style="background:rgba(0,48,87,.7)"></i>Mastered</span>';
+  const af=left.querySelector("[data-af]");af&&af.focus();
+  drawMini();
+}
+
+function setupView(){
+  const cn=D.cn,a=CONT[cn];
+  const sets=Math.ceil(a.length/10);
+  const regions=[...new Set(a.map(d=>d.r).filter(Boolean))];
+  const sel=h("select",{id:"batch",onchange:e=>{D.batch=e.target.value;$("go").textContent=`Start drill · ${batchItems(cn,D.batch).length} cards`}},
+    h("option",{value:"all"},`All ${a.length} countries`),
+    h("option",{value:"rand"},"Random 10"),
+    h("option",{value:"weak"},"Weakest 10 (needs practice)"),
+    regions.length?h("optgroup",{label:"By region"},regions.map(r=>h("option",{value:"r:"+r},`${r} (${a.filter(d=>d.r===r).length})`))):null,
+    h("optgroup",{label:"Sets of 10"},Array.from({length:sets},(_,n)=>h("option",{value:"s:"+n},`Set ${n+1} (${n*10+1}–${Math.min(a.length,n*10+10)})`))));
+  sel.value=D.batch;if(sel.value!==D.batch){D.batch="all";sel.value="all"}
+  const modeBtns=MODE_NAMES.map((n,i)=>h("button",{"aria-pressed":i===D.mi,onclick:()=>{D.mi=i;renderModal()}},n));
+  const dirBtns=[["c2k","Country → Capital"],["k2c","Capital → Country"]].map(([k,n])=>h("button",{"aria-pressed":D.dir===k,onclick:()=>{D.dir=k;renderModal()}},n));
+  return[
+    h("div",{class:"field"},h("div",{class:"lbl"},"Study mode",info("<b>Flashcards</b>: flip, then grade yourself.<br><b>Multiple choice</b>: pick from four options.<br><b>Type it</b>: accents and small typos are forgiven.","right")),h("div",{class:"seg full"},modeBtns)),
+    h("div",{class:"field"},h("div",{class:"lbl"},"Batch",info("Pick which countries to study. “Weakest 10” uses your saved progress to choose the ones you know least. The map shows what you already know.","right")),sel),
+    h("div",{class:"field"},h("div",{class:"lbl"},"Direction",info("Choose whether you are shown the country and recall the capital, or the reverse.","right")),h("div",{class:"seg full"},dirBtns)),
+    h("button",{class:"btn",id:"go","data-af":true,onclick:()=>{const it=batchItems(cn,D.batch);if(!it.length)return;startRun(it);prepOpts();renderModal()}},`Start drill · ${batchItems(cn,D.batch).length} cards`)
+  ];
+}
+
+function runView(){
+  const q=cur(),mode=MODES[D.mi],c2k=D.dir==="c2k";
+  const top=h("div",{class:"run-top"},
+    h("button",{class:"btn plain",onclick:()=>{D.screen="setup";renderModal()}},"← Exit"),
+    h("div",{class:"prog"},h("i",{style:`width:${D.i/D.queue.length*100}%`})),
+    h("span",{class:"count"},`${D.i+1} / ${D.queue.length}`));
+  const qBox=h("div",{class:"q"},
+    q.r?h("span",{class:"tag"},q.r+" Africa"):null,
+    h("div",{class:"kind"},c2k?"Capital of":"Which country has the capital"),
+    h("h3",{},c2k?q.k:q.c));
+  const out=[top,qBox];const ans=answerOf(q);
+  const last=D.i+1>=D.queue.length;
+  if(mode==="flash"){
+    out.push(h("button",{class:"flip"+(D.flipped?" on":""),"data-af":!D.flipped,onclick:flip},D.flipped?ans:"Tap or press Space to reveal"));
+    if(D.flipped)out.push(h("div",{class:"row2",style:"margin-top:12px"},
+      h("button",{class:"btn bad",onclick:()=>gradeFlash(false)},"Missed",h("kbd",{},"←")),
+      h("button",{class:"btn ok","data-af":true,onclick:()=>gradeFlash(true)},"Got it",h("kbd",{},"→"))));
+  }
+  if(mode==="mc"){
+    const done=D.sel!==null;
+    out.push(h("div",{class:"opts"},D.opts.map((o,n)=>{
+      const right=done&&o===ans,wrong=done&&D.sel===o&&o!==ans;
+      return h("button",{class:"opt"+(right?" right":"")+(wrong?" wrong":""),disabled:done,onclick:()=>choose(o)},h("span",{class:"n"},n+1),o)})));
+    if(done)out.push(h("button",{class:"btn","data-af":true,style:"margin-top:12px",onclick:next},last?"Finish":"Next",h("kbd",{},"↵")));
+  }
+  if(mode==="type"){
+    const form=h("form",{class:"stack",onsubmit:checkTyped});
+    form.append(h("input",{type:"text",id:"typed",placeholder:c2k?"Type the capital…":"Type the country…",autocomplete:"off",autocapitalize:"off",spellcheck:"false",disabled:!!D.fb,"data-af":!D.fb}));
+    if(D.fb)form.append(h("div",{class:"fb "+(D.fb.ok?"ok":"bad")},D.fb.ok?(D.fb.close?["Close enough. It's spelled ",h("b",{},ans)]:"Correct!"):["The answer is ",h("b",{},ans)]));
+    form.append(D.fb?h("button",{type:"button",class:"btn","data-af":true,onclick:next},last?"Finish":"Next",h("kbd",{},"↵")):h("button",{type:"submit",class:"btn"},"Check",h("kbd",{},"↵")));
+    out.push(form);
+  }
+  return out;
+}
+function flip(){if(MODES[D.mi]==="flash"&&!D.flipped){D.flipped=true;renderModal()}}
+function gradeFlash(ok){mark(ok);next()}
+function choose(o){if(D.sel!==null)return;D.sel=o;mark(o===answerOf(cur()));renderModal()}
+function checkTyped(e){
+  e.preventDefault();const q=cur(),c2k=D.dir==="c2k",v=$("typed").value;
+  if(D.fb||!norm(v))return;const n=norm(v);
+  const answers=(c2k?[q.c,...q.ac]:[q.k,...q.ak]).map(norm);
+  const exact=answers.includes(n);
+  const close=!exact&&answers.some(a=>a.length>=5&&lev(a,n)<=1);
+  D.fb={ok:exact||close,close};mark(exact||close);renderModal();
+}
+
+function doneView(){
+  const ok=D.res.filter(r=>r.ok).length,bad=D.res.filter(r=>!r.ok),pct=Math.round(ok/D.res.length*100);
+  return[
+    h("div",{class:"done"},
+      h("div",{style:"font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8F8254"},"Round complete"),
+      h("div",{class:"pct"},pct+"%"),
+      h("div",{style:"color:var(--muted);font-size:14px"},`${ok} of ${D.res.length} correct`)),
+    bad.length?h("div",{class:"review"},h("h4",{},"To review"),h("ul",{},bad.map(r=>h("li",{},h("b",{},r.it.c)," · ",r.it.k)))):null,
+    h("div",{class:"stack"},
+      bad.length?h("button",{class:"btn","data-af":true,onclick:()=>{startRun(bad.map(r=>r.it));prepOpts();renderModal()}},`Drill missed (${bad.length})`):null,
+      h("div",{class:"row2"},
+        h("button",{class:"btn ghost",onclick:()=>{startRun(D.queue);prepOpts();renderModal()}},"Retry batch"),
+        h("button",{class:"btn ghost","data-af":!bad.length,onclick:()=>{D.screen="setup";renderModal()}},"New batch")),
+      h("button",{class:"btn plain",onclick:closeDrill},"Back to map"))
+  ];
+}
+
+/* ---------- drill map: continent zoom, asked country highlighted ---------- */
+const markers=Object.entries(MARK).map(([n,ll])=>({n,ll,cn:dataByName[n].cn}));
+function highlightName(){
+  if(D.screen!=="run")return null;const q=cur();if(!q)return null;
+  if(D.dir==="c2k")return q.k;                       // country is the prompt, so show it
+  return(D.flipped||D.sel!==null||D.fb)?q.k:null;    // otherwise only after the answer is revealed
+}
+const lvlFill=l=>l>=3?"rgba(0,48,87,.85)":l===2?"rgba(0,48,87,.6)":l===1?"rgba(179,163,105,.55)":"#FFFFFF";
+function drawMini(){
+  const cv=$("mini");if(!cv||!shapes.length||!modalOpen)return;
+  const r=cv.parentElement.getBoundingClientRect(),w=r.width,ht=r.height;if(w<20||ht<20)return;
+  const ratio=Math.min(devicePixelRatio||1,2);
+  cv.width=Math.round(w*ratio);cv.height=Math.round(ht*ratio);
+  const c=cv.getContext("2d");c.setTransform(ratio,0,0,ratio,0,0);c.clearRect(0,0,w,ht);
+  const cn=D.cn,pad=Math.max(24,Math.min(w,ht)*.07);
+  const P=d3.geoNaturalEarth1();if(MINI_ROT[cn])P.rotate(MINI_ROT[cn]);
+  P.fitExtent([[pad,pad],[w-pad,ht-pad]],{type:"MultiPoint",coordinates:MINI[cn]});
+  const path=d3.geoPath(P,c);
+  const hl=highlightName(),showProg=D.screen!=="run";
+  const paint=(s,fill,stroke,lw)=>{c.beginPath();path(s.feat);c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=lw;c.lineJoin="round";c.stroke()};
+  for(const s of shapes)if(s.cn!==cn)paint(s,"#F1F4F8","#DDE3EA",.6);
+  for(const s of shapes){if(s.cn!==cn||(hl&&s.n===hl))continue;
+    paint(s,s.n?(showProg?lvlFill(lvl(dataByName[s.n])):"#FFFFFF"):"#F8FAFC","#94A3B8",.8)}
+  let ring=null;
+  if(hl){
+    const hs=shapes.filter(s=>s.n===hl);
+    if(hs.length){
+      hs.forEach(s=>paint(s,"#003057","#003057",1.5));
+      const big=hs.reduce((a,b)=>path.area(a.feat)>=path.area(b.feat)?a:b);
+      if(hs.reduce((t,s)=>t+path.area(s.feat),0)<700)ring=path.centroid(big.feat);
+    }
+  }
+  const inBox=p=>p&&p[0]>-10&&p[0]<w+10&&p[1]>-10&&p[1]<ht+10;
+  for(const mk of markers){
+    if(mk.cn!==cn)continue;const p=P(mk.ll);if(!inBox(p))continue;
+    c.beginPath();
+    if(hl===mk.n){c.arc(p[0],p[1],6,0,7);c.fillStyle="#003057";c.fill();ring=p}
+    else if(showProg){c.arc(p[0],p[1],5,0,7);c.fillStyle=lvlFill(lvl(dataByName[mk.n]));c.fill();c.strokeStyle="#64748B";c.lineWidth=1;c.stroke()}
+    else{c.arc(p[0],p[1],3,0,7);c.fillStyle="#94A3B8";c.fill()}
+  }
+  if(ring&&isFinite(ring[0])){
+    c.beginPath();c.arc(ring[0],ring[1],15,0,7);c.strokeStyle="#B3A369";c.lineWidth=2.5;c.stroke();
+    c.beginPath();c.arc(ring[0],ring[1],22,0,7);c.strokeStyle="rgba(179,163,105,.4)";c.lineWidth=1.5;c.stroke();
+  }
+}
+
+/* ============ KEYBOARD ============ */
+addEventListener("keydown",e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const inField=e.target.tagName==="INPUT"||e.target.tagName==="SELECT";
+  if(e.key==="Escape"){
+    if(modalOpen){e.preventDefault();closeDrill()}else if(panelOpen()){e.preventDefault();closePanel();$("info-btn").focus()}else if(dockOpen()){e.preventDefault();dockShow(false)}
+    return;
+  }
+  if(modalOpen){
+    if(D.screen!=="run"||inField)return;
+    const mode=MODES[D.mi];
+    if(mode==="flash"){
+      if(!D.flipped&&(e.key===" "||e.key==="Enter")){e.preventDefault();flip()}
+      else if(D.flipped){
+        if(e.key==="ArrowLeft"){e.preventDefault();gradeFlash(false)}
+        else if(e.key==="ArrowRight"){e.preventDefault();gradeFlash(true)}
+      }
+    }else if(mode==="mc"){
+      if(D.sel===null&&/^[1-4]$/.test(e.key)){const o=D.opts[+e.key-1];if(o)choose(o)}
+      else if(D.sel!==null&&(e.key===" "||e.key==="Enter")){e.preventDefault();next()}
+    }else if(mode==="type"&&D.fb&&(e.key===" ")){e.preventDefault();next()}
+    return;
+  }
+  if(inField)return;
+  if(e.key==="f"||e.key==="F")setView(view==="flat"?"globe":"flat");
+  else if(e.key==="i"||e.key==="I")panelOpen()?closePanel():openPanel();
+  else if(e.key==="c"||e.key==="C")dockShow(!dockOpen());
+  else if(/^[1-6]$/.test(e.key))openDrill(CONT_NAMES[+e.key-1]);
+});
+
+/* ============ BOOT ============ */
+document.addEventListener("pointerdown",e=>{if(panelOpen()&&!e.target.closest("#panel,#info-btn"))closePanel()});
+renderDock();setup();
+fetch("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json").then(r=>r.json()).then(t=>{
+  buildGeo(t);introStart=reduced?-1e9:performance.now();draw();
+  canvas.classList.remove("intro");canvas.className=view==="globe"?"grab":"";
+}).catch(()=>{ctx.font="14px Inter,sans-serif";ctx.fillStyle="#64748B";ctx.fillText("Couldn't load map data. Check your connection and reload.",24,80);canvas.className=""});
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

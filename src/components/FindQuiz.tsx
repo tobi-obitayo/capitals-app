@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState} from "react";
 import type {Country,Scope} from "../data";
 import type {World} from "../geo";
-import {buildScene,drawFind,hitTest,insetAt,MAX_ZOOM,zoomView,type Scene,type View} from "../map/find";
+import {buildScene,currentMagnifier,drawFind,hitTest,insetAt,MAX_ZOOM,pickMagnifier,setMagnifier,zoomView,type Scene,type View} from "../map/find";
 import {Gestures,type Camera} from "../map/gesture";
 import {useQuizClock,type QuizCfg,type QuizClock,type QuizResult,type Status} from "../quiz";
 import {shuffle,TAP_SLOP} from "../util";
@@ -48,6 +48,8 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
   const [zoomed,setZoomed]=useState(false);
   const syncZoomed=()=>{const v=view.current;setZoomed(v.k!==1||v.tx!==0||v.ty!==0)};
   const dirty=useRef(true);
+  /** mouse position over the map (null when away or dragging), for the hover magnifier */
+  const hoverPt=useRef<[number,number]|null>(null);
   const size=useRef({W:0,H:0});
 
   /* ---------- finishing ---------- */
@@ -110,8 +112,8 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
   const layout=()=>{
     const {W,H}=size.current;
     if(worldRef.current&&W>0){
-      // phones: keep islands boxes out from under the floating "reset view" button
-      // desktop world map: the zoom buttons (bottom left) stay clear of the boxes
+      // phones: keep the magnifier out from under the floating "reset view" button
+      // desktop world map: the zoom buttons (bottom left) stay clear of it
       const reserved=W<=700?[{x:W-RESET_BTN-16,y:topInset.current,w:RESET_BTN+16,h:RESET_BTN+16}]
         :cn==="World"?[{x:0,y:H-176,w:76,h:176}]:undefined;
       scene.current=buildScene(worldRef.current,cn,W,H,{top:topInset.current,reserved,cover:true});
@@ -189,9 +191,16 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
       canvas.width=Math.round(r.width*dpr);canvas.height=Math.round(r.height*dpr);
       layout();
     };
+    const touch=()=>typeof matchMedia==="function"&&matchMedia("(pointer: coarse)").matches;
+    /** crowded islands/micro-states are magnified in a popup only on demand: zoomed in (touch) or hovered (mouse) */
+    const updateMag=()=>{
+      const sc=scene.current;if(!sc)return false;
+      return setMagnifier(sc,pickMagnifier(sc,view.current,{touch:touch(),pt:hoverPt.current,current:currentMagnifier(sc)}));
+    };
     const draw=(wd:World)=>{
       const sc=scene.current;if(!sc)return;
       dirty.current=false;
+      updateMag();
       ctx.setTransform(dpr,0,0,dpr,0,0);
       const f=flash.current,fa=f?1-(performance.now()-f.t0)/FLASH_MS:0;
       drawFind(ctx,wd,sc,view.current,status.current,f&&fa>0?{name:f.name,alpha:fa}:null);
@@ -237,8 +246,14 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
         if(t&&pinchOk&&g.pinching())g.pinchTo(t[0].x,t[0].y,t[1].x,t[1].y);
         return;
       }
-      if(!drag)return;
-      if(!drag.onInset&&!drag.moved&&Math.hypot(x-drag.x,y-drag.y)>TAP_SLOP){drag.moved=true;canvas.classList.add("panning");g.dragGo()}
+      if(!drag){
+        if(e.pointerType==="mouse"){hoverPt.current=[x,y];if(updateMag())dirty.current=true}
+        return;
+      }
+      if(!drag.onInset&&!drag.moved&&Math.hypot(x-drag.x,y-drag.y)>TAP_SLOP){
+        drag.moved=true;canvas.classList.add("panning");g.dragGo();
+        hoverPt.current=null;
+      }
       if(drag.moved)g.dragTo(x,y,performance.now());
     };
     const up=(e:PointerEvent)=>{
@@ -263,15 +278,21 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
       if(pointers.size<2){g.pinchEnd();pinchOk=false}
       if(pointers.size===0){g.dragEnd(performance.now(),false);drag=null;canvas.classList.remove("panning")}
     };
+    const leave=(e:PointerEvent)=>{
+      if(e.pointerType!=="mouse"||pointers.size)return;
+      hoverPt.current=null;if(updateMag())dirty.current=true;
+    };
     const wheel=(e:WheelEvent)=>{
       e.preventDefault();
       const [x,y]=pos(e);
-      if(scene.current&&insetAt(scene.current,x,y))return;   // insets are already magnified
+      if(scene.current&&insetAt(scene.current,x,y))return;   // the magnifier is already magnified
+      hoverPt.current=[x,y];
       g.wheel(e,x,y);
     };
     canvas.addEventListener("pointerdown",down);
     canvas.addEventListener("pointermove",move);
     canvas.addEventListener("pointerup",up);
+    canvas.addEventListener("pointerleave",leave);
     canvas.addEventListener("pointercancel",cancel);
     canvas.addEventListener("wheel",wheel,{passive:false});
     const ro=new ResizeObserver(resize);ro.observe(canvas);
@@ -291,7 +312,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
     return()=>{
       alive=false;cancelAnimationFrame(raf);ro.disconnect();
       canvas.removeEventListener("pointerdown",down);canvas.removeEventListener("pointermove",move);
-      canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointercancel",cancel);
+      canvas.removeEventListener("pointerup",up);canvas.removeEventListener("pointerleave",leave);canvas.removeEventListener("pointercancel",cancel);
       canvas.removeEventListener("wheel",wheel);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps

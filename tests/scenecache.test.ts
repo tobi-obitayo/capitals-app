@@ -70,7 +70,7 @@ describe("cached scene outlines",()=>{
   it("keep insets in their box: an inset only holds the shapes of its lon/lat window",async()=>{
     const world=await loadWorld50();
     const scene=buildScene(world,"North America",W,H,{top:84});
-    const inset=scene.panels.find(p=>p.id==="antilles")!;
+    const inset=scene.clusters.find(c=>c.id==="antilles")!.panel;
     const names=panelGeo(world,scene.cn,inset).countries.map(e=>e.shape.n);
     expect(names).toContain("Barbados");
     expect(names).not.toContain("Canada");

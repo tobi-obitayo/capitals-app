@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>African Capitals Drill</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#F7F8FA}</style>
+<script type="importmap">
+{"imports":{
+ "react":"https://esm.sh/react@18.2.0",
+ "react-dom/client":"https://esm.sh/react-dom@18.2.0/client?deps=react@18.2.0",
+ "@chakra-ui/react":"https://esm.sh/@chakra-ui/react@2.8.2?deps=react@18.2.0,react-dom@18.2.0",
+ "htm":"https://esm.sh/htm@3.1.1"
+}}
+</script>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import React, {useState, useMemo} from "react";
+import {createRoot} from "react-dom/client";
+import {ChakraProvider, extendTheme, Box, Flex, Container, Heading, Text, Button, ButtonGroup, Input,
+  SimpleGrid, Progress, Tabs, TabList, Tab, Select, Badge, Stack, Alert, AlertIcon} from "@chakra-ui/react";
+import htm from "htm";
+const html = htm.bind(React.createElement);
+
+// [country, capital, region, alt country names, alt capital names]
+const DATA = [
+ ["Morocco","Rabat","North"],["Algeria","Algiers","North"],["Tunisia","Tunis","North"],["Libya","Tripoli","North"],["Egypt","Cairo","North"],["Sudan","Khartoum","North"],
+ ["Mauritania","Nouakchott","West"],["Senegal","Dakar","West"],["The Gambia","Banjul","West",["Gambia"]],["Cabo Verde","Praia","West",["Cape Verde"]],["Guinea-Bissau","Bissau","West"],["Guinea","Conakry","West"],["Sierra Leone","Freetown","West"],["Liberia","Monrovia","West"],["Côte d'Ivoire","Yamoussoukro","West",["Ivory Coast"]],["Ghana","Accra","West"],["Togo","Lomé","West"],["Benin","Porto-Novo","West"],["Nigeria","Abuja","West"],["Niger","Niamey","West"],["Mali","Bamako","West"],["Burkina Faso","Ouagadougou","West"],
+ ["Chad","N'Djamena","Central"],["Cameroon","Yaoundé","Central"],["Central African Republic","Bangui","Central",["CAR"]],["Equatorial Guinea","Ciudad de la Paz","Central",[],["Malabo"]],["Gabon","Libreville","Central"],["São Tomé and Príncipe","São Tomé","Central",["Sao Tome"]],["Rep. of the Congo","Brazzaville","Central",["Republic of the Congo","Congo-Brazzaville","Congo"]],["DR Congo","Kinshasa","Central",["DRC","Democratic Republic of the Congo","Congo-Kinshasa"]],["Angola","Luanda","Central"],
+ ["Eritrea","Asmara","East"],["Djibouti","Djibouti","East"],["Ethiopia","Addis Ababa","East"],["South Sudan","Juba","East"],["Somalia","Mogadishu","East"],["Uganda","Kampala","East"],["Kenya","Nairobi","East"],["Rwanda","Kigali","East"],["Burundi","Gitega","East"],["Tanzania","Dodoma","East"],["Seychelles","Victoria","East"],["Comoros","Moroni","East"],["Madagascar","Antananarivo","East"],["Mauritius","Port Louis","East"],
+ ["Malawi","Lilongwe","Southern"],["Zambia","Lusaka","Southern"],["Zimbabwe","Harare","Southern"],["Mozambique","Maputo","Southern"],["Namibia","Windhoek","Southern"],["Botswana","Gaborone","Southern"],["South Africa","Pretoria","Southern"],["Eswatini","Mbabane","Southern",["Swaziland"]],["Lesotho","Maseru","Southern"]
+].map(([k,c,r,ak=[],ac=[]])=>({k,c,r,ak,ac}));
+
+const REGIONS=["North","West","Central","East","Southern"];
+const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+const lev=(a,b)=>{const m=[...Array(a.length+1)].map((_,i)=>[i,...Array(b.length).fill(0)]);for(let j=1;j<=b.length;j++)m[0][j]=j;
+ for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)m[i][j]=Math.min(m[i-1][j]+1,m[i][j-1]+1,m[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return m[a.length][b.length]};
+const getBatch=k=>k==="all"?DATA:k==="rand"?shuffle(DATA).slice(0,10):k.startsWith("r:")?DATA.filter(d=>d.r===k.slice(2)):DATA.slice(+k.slice(2)*10,+k.slice(2)*10+10);
+
+const theme=extendTheme({
+ config:{initialColorMode:"light",useSystemColorMode:false},
+ fonts:{heading:"Inter, system-ui, sans-serif",body:"Inter, system-ui, sans-serif"},
+ colors:{
+  brand:{50:"#E8EEF4",100:"#C5D3E2",200:"#9DB4CC",300:"#6F8FB0",400:"#3F6590",500:"#003057",600:"#002A4C",700:"#002340",800:"#001B33",900:"#001226"},
+  gold:{50:"#F8F5EC",100:"#EDE7D2",200:"#DDD2AC",300:"#CBBE86",400:"#BBAB6F",500:"#B3A369",600:"#8F8254",700:"#6B6140"}
+ },
+ styles:{global:{body:{bg:"#F7F8FA",color:"gray.800"}}}
+});
+
+function App(){
+ const [screen,setScreen]=useState("setup");
+ const [mi,setMi]=useState(0);
+ const [dir,setDir]=useState("c2k");
+ const [bk,setBk]=useState("all");
+ const [queue,setQueue]=useState([]);
+ const [i,setI]=useState(0);
+ const [res,setRes]=useState([]);
+ const [flipped,setFlipped]=useState(false);
+ const [sel,setSel]=useState(null);
+ const [typed,setTyped]=useState("");
+ const [fb,setFb]=useState(null);
+ const mode=["flash","mc","type"][mi];
+ const reset=()=>{setFlipped(false);setSel(null);setTyped("");setFb(null)};
+ const start=items=>{setQueue(shuffle(items));setI(0);setRes([]);reset();setScreen("run")};
+ const q=queue[i];
+ const c2k=dir==="c2k";
+ const promptTxt=q?(c2k?q.k:q.c):"";
+ const answerTxt=q?(c2k?q.c:q.k):"";
+ const mark=ok=>setRes(r=>[...r,{it:q,ok}]);
+ const go=()=>{if(i+1>=queue.length)setScreen("done");else{setI(i+1);reset()}};
+
+ const opts=useMemo(()=>{
+  if(!q)return[];
+  const pool=shuffle(DATA.filter(d=>d!==q)).slice(0,3);
+  return shuffle([q,...pool]).map(d=>c2k?d.c:d.k);
+ },[q,dir]);
+
+ const pick=o=>{if(sel!==null)return;setSel(o);mark(o===answerTxt)};
+ const check=e=>{
+  e.preventDefault();
+  if(fb||!norm(typed))return;
+  const n=norm(typed);
+  const answers=(c2k?[q.c,...q.ac]:[q.k,...q.ak]).map(norm);
+  const exact=answers.includes(n);
+  const close=!exact&&answers.some(a=>a.length>=5&&lev(a,n)<=1);
+  setFb({ok:exact||close,close});mark(exact||close);
+ };
+
+ const Card=p=>html`<${Box} bg="white" borderWidth="1px" borderColor="gray.200" borderRadius="2xl" boxShadow="sm" ...${p}/>`;
+
+ if(screen==="setup")return html`<${Stack} spacing=${6}>
+  <${Card} p=${{base:5,md:7}}>
+   <${Stack} spacing=${6}>
+    <${Box}>
+     <${Text} fontSize="xs" fontWeight="700" letterSpacing="wider" textTransform="uppercase" color="gold.600" mb=${2}>Study mode<//>
+     <${Tabs} variant="soft-rounded" colorScheme="brand" index=${mi} onChange=${setMi} isFitted>
+      <${TabList} bg="gray.50" p=${1} borderRadius="xl">
+       <${Tab} fontSize="sm">Flashcards<//><${Tab} fontSize="sm">Multiple choice<//><${Tab} fontSize="sm">Type it<//>
+      <//>
+     <//>
+     <${Text} fontSize="sm" color="gray.500" mt=${3}>${["Flip the card, then mark whether you knew it.","Pick the right answer from four options.","Type the answer. Accents and small typos are forgiven."][mi]}<//>
+    <//>
+    <${Box}>
+     <${Text} fontSize="xs" fontWeight="700" letterSpacing="wider" textTransform="uppercase" color="gold.600" mb=${2}>Batch<//>
+     <${Select} value=${bk} onChange=${e=>setBk(e.target.value)} size="lg" borderRadius="xl" focusBorderColor="brand.500">
+      <option value="all">All 54 countries</option>
+      <option value="rand">Random 10</option>
+      <optgroup label="By region">${REGIONS.map(r=>html`<option key=${r} value=${"r:"+r}>${r} Africa (${DATA.filter(d=>d.r===r).length})</option>`)}</optgroup>
+      <optgroup label="Sets of 10">${[0,1,2,3,4,5].map(n=>html`<option key=${n} value=${"s:"+n}>Set ${n+1} (${n*10+1}–${Math.min(54,n*10+10)})</option>`)}</optgroup>
+     <//>
+    <//>
+    <${Box}>
+     <${Text} fontSize="xs" fontWeight="700" letterSpacing="wider" textTransform="uppercase" color="gold.600" mb=${2}>Direction<//>
+     <${ButtonGroup} isAttached w="full">
+      <${Button} flex=${1} colorScheme="brand" variant=${c2k?"solid":"outline"} onClick=${()=>setDir("c2k")}>Country → Capital<//>
+      <${Button} flex=${1} colorScheme="brand" variant=${!c2k?"solid":"outline"} onClick=${()=>setDir("k2c")}>Capital → Country<//>
+     <//>
+    <//>
+    <${Button} size="lg" colorScheme="brand" borderRadius="xl" onClick=${()=>start(getBatch(bk))}>Start drill · ${getBatch(bk).length} cards<//>
+   <//>
+  <//>
+ <//>`;
+
+ if(screen==="done"){
+  const ok=res.filter(r=>r.ok).length,bad=res.filter(r=>!r.ok);
+  const pct=Math.round(ok/res.length*100);
+  return html`<${Card} p=${{base:5,md:7}}>
+   <${Stack} spacing=${5} align="stretch">
+    <${Box} textAlign="center">
+     <${Text} fontSize="xs" fontWeight="700" letterSpacing="wider" textTransform="uppercase" color="gold.600">Round complete<//>
+     <${Heading} size="3xl" color="brand.500" mt=${2}>${pct}%<//>
+     <${Text} color="gray.500">${ok} of ${res.length} correct<//>
+    <//>
+    ${bad.length>0&&html`<${Box} bg="gold.50" borderRadius="xl" p=${4}>
+     <${Text} fontWeight="600" mb=${2} color="brand.500">To review<//>
+     <${SimpleGrid} columns=${{base:1,sm:2}} spacing=${1}>${bad.map(r=>html`<${Text} key=${r.it.k} fontSize="sm"><b>${r.it.c}</b> · ${r.it.k}<//>`)}<//>
+    <//>`}
+    <${Stack} direction=${{base:"column",sm:"row"}}>
+     ${bad.length>0&&html`<${Button} flex=${1} colorScheme="brand" borderRadius="xl" onClick=${()=>start(bad.map(r=>r.it))}>Drill missed (${bad.length})<//>`}
+     <${Button} flex=${1} variant="outline" colorScheme="brand" borderRadius="xl" onClick=${()=>start(queue)}>Retry batch<//>
+     <${Button} flex=${1} variant="ghost" colorScheme="brand" borderRadius="xl" onClick=${()=>setScreen("setup")}>New batch<//>
+    <//>
+   <//>
+  <//>`;
+ }
+
+ const answered=mode==="mc"?sel!==null:mode==="type"?!!fb:false;
+ return html`<${Stack} spacing=${4}>
+  <${Flex} align="center" gap=${3}>
+   <${Button} size="sm" variant="ghost" colorScheme="brand" onClick=${()=>setScreen("setup")}>← Exit<//>
+   <${Progress} flex=${1} value=${(i/queue.length)*100} size="sm" borderRadius="full" colorScheme="brand" bg="gray.200"/>
+   <${Text} fontSize="sm" fontWeight="600" color="gray.600">${i+1} / ${queue.length}<//>
+  <//>
+  <${Card} p=${{base:5,md:8}} borderTopWidth="4px" borderTopColor="gold.500">
+   <${Stack} spacing=${6} align="stretch">
+    <${Box} textAlign="center">
+     <${Badge} colorScheme="gold" variant="subtle" mb=${3}>${q.r} Africa<//>
+     <${Text} fontSize="xs" fontWeight="700" letterSpacing="wider" textTransform="uppercase" color="gray.500">${c2k?"Capital of":"Which country has the capital"}<//>
+     <${Heading} size="xl" color="brand.500" mt=${1}>${promptTxt}<//>
+    <//>
+    ${mode==="flash"&&html`<${Stack} spacing=${4}>
+     <${Box} role="button" tabIndex=${0} onClick=${()=>setFlipped(!flipped)} onKeyDown=${e=>{if(e.key===" "||e.key==="Enter"){e.preventDefault();setFlipped(!flipped)}}}
+      cursor="pointer" minH="140px" display="flex" alignItems="center" justifyContent="center" borderRadius="xl" textAlign="center" px=${4}
+      bg=${flipped?"brand.500":"gray.50"} color=${flipped?"white":"gray.400"} borderWidth="1px" borderColor=${flipped?"brand.500":"gray.200"} transition="all .15s"
+      _focusVisible=${{outline:"3px solid",outlineColor:"gold.500"}}>
+      ${flipped?html`<${Heading} size="lg">${answerTxt}<//>`:html`<${Text} fontWeight="500">Tap or press Space to reveal<//>`}
+     <//>
+     ${flipped&&html`<${SimpleGrid} columns=${2} spacing=${3}>
+      <${Button} size="lg" colorScheme="red" variant="outline" borderRadius="xl" onClick=${()=>{mark(false);go()}}>Missed<//>
+      <${Button} size="lg" colorScheme="green" borderRadius="xl" onClick=${()=>{mark(true);go()}}>Got it<//>
+     <//>`}
+    <//>`}
+    ${mode==="mc"&&html`<${Stack} spacing=${3}>
+     <${SimpleGrid} columns=${{base:1,sm:2}} spacing=${3}>
+      ${opts.map((o,n)=>{const right=sel!==null&&o===answerTxt,wrong=sel===o&&o!==answerTxt;
+       return html`<${Button} key=${o} size="lg" h="auto" py=${4} whiteSpace="normal" borderRadius="xl" justifyContent="flex-start"
+        variant="outline" colorScheme=${right?"green":wrong?"red":"brand"} bg=${right?"green.50":wrong?"red.50":"white"} isDisabled=${false} onClick=${()=>pick(o)}>
+        <${Text} as="span" color="gray.400" mr=${3} fontWeight="600">${n+1}<//>${o}<//>`})}
+     <//>
+     ${answered&&html`<${Button} size="lg" colorScheme="brand" borderRadius="xl" onClick=${go}>${i+1>=queue.length?"Finish":"Next"}<//>`}
+    <//>`}
+    ${mode==="type"&&html`<${Box} as="form" onSubmit=${check}><${Stack} spacing=${3}>
+     <${Input} size="lg" autoFocus placeholder=${c2k?"Type the capital…":"Type the country…"} value=${typed} onChange=${e=>setTyped(e.target.value)}
+      isDisabled=${!!fb} borderRadius="xl" focusBorderColor="brand.500" autoComplete="off" autoCapitalize="off" spellCheck=${false}/>
+     ${fb&&html`<${Alert} status=${fb.ok?"success":"error"} borderRadius="xl"><${AlertIcon}/>
+      ${fb.ok?(fb.close?html`Close enough. It's spelled <b style=${{marginLeft:4}}>${answerTxt}</b>`:"Correct!"):html`The answer is <b style=${{marginLeft:4}}>${answerTxt}</b>`}<//>`}
+     ${!fb?html`<${Button} type="submit" size="lg" colorScheme="brand" borderRadius="xl">Check<//>`
+      :html`<${Button} type="button" autoFocus size="lg" colorScheme="brand" borderRadius="xl" onClick=${go}>${i+1>=queue.length?"Finish":"Next"}<//>`}
+    <//><//>`}
+   <//>
+  <//>
+ <//>`;
+}
+
+const Shell=()=>html`<${ChakraProvider} theme=${theme} colorModeManager=${{type:"localStorage",get:()=>"light",set:()=>{}}}>
+ <${Container} maxW="640px" py=${{base:6,md:10}} px=${4}>
+  <${Flex} align="center" gap=${3} mb=${6}>
+   <${Box} w="6px" h="40px" bg="gold.500" borderRadius="full"/>
+   <${Box}><${Heading} size="lg" color="brand.500">African Capitals<//><${Text} fontSize="sm" color="gray.500">54 countries · flashcards, multiple choice, type-in<//><//>
+  <//>
+  <${App}/>
+ <//>
+<//>`;
+createRoot(document.getElementById("root")).render(html`<${Shell}/>`);
+</script>
+</body>
+</html>

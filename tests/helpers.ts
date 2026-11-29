@@ -1,7 +1,7 @@
 import {geoCentroid,geoContains} from "d3";
 import {MARK} from "../src/data";
 import type {World} from "../src/geo";
-import {hitTest,panelProjection,type Scene,type View} from "../src/map/find";
+import {hitTest,panelProjection,setMagnifier,type Scene,type View} from "../src/map/find";
 import {lonLatBoxOverlaps,markersFor} from "../src/map/scene";
 import {shapeInScope} from "../src/sets";
 
@@ -36,21 +36,30 @@ export function clickPointFor(world:World,scene:Scene,view:View,name:string):{p:
   }
   if(mark)lls.push(mark.ll);
 
-  const panels=[...scene.panels.slice(1),scene.panels[0]];
-  for(const panel of panels){
-    if(panel.box){
-      const inBox=shapes.some(s=>lonLatBoxOverlaps(s.bounds,panel.box!))
-        ||(mark?lonLatBoxOverlaps([[mark.ll[0],mark.ll[1]],[mark.ll[0],mark.ll[1]]],panel.box):false);
+  // the magnifier of a cluster first (it is shown by popping it up in a free corner), then the plain main map
+  const tries:{id:string;box?:[number,number,number,number];show:()=>void}[]=[
+    ...scene.clusters.map(c=>({id:c.id,box:c.box,show:()=>{setMagnifier(scene,{id:c.id,rect:{x:scene.W-14-c.w,y:scene.H-14-c.h,w:c.w,h:c.h}})}})),
+    {id:"main",show:()=>{setMagnifier(scene,null)}},
+  ];
+  for(const tr of tries){
+    if(tr.box){
+      const inBox=shapes.some(s=>lonLatBoxOverlaps(s.bounds,tr.box!))
+        ||(mark?lonLatBoxOverlaps([[mark.ll[0],mark.ll[1]],[mark.ll[0],mark.ll[1]]],tr.box):false);
       if(!inBox)continue;
     }
+    tr.show();
+    const panel=scene.panels[scene.panels.length-1];
+    const [sx,sy]=panel.shift??[0,0];
     const P=panelProjection(panel,view);
     for(const ll of lls){
-      const p=P(ll) as [number,number]|null;
-      if(!p||!isFinite(p[0]))continue;
+      const q=P(ll) as [number,number]|null;
+      if(!q||!isFinite(q[0]))continue;
+      const p:[number,number]=[q[0]+(panel.rect?sx:0),q[1]+(panel.rect?sy:0)];
       if(panel.rect&&(p[0]<panel.rect.x+2||p[0]>panel.rect.x+panel.rect.w-2||p[1]<panel.rect.y+2||p[1]>panel.rect.y+panel.rect.h-2))continue;
       if(!panel.rect&&(p[0]<0||p[0]>scene.W||p[1]<0||p[1]>scene.H))continue;
       if(hitTest(world,scene,view,p[0],p[1])===name)return{p,panel:panel.id};
     }
   }
+  setMagnifier(scene,null);
   throw new Error("no click point for "+name);
 }

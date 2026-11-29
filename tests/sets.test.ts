@@ -78,7 +78,7 @@ describe("world quiz map",()=>{
       try{clickPointFor(world,scene,V1,d.k)}catch(e){miss.push(d.k)}
     }
     expect(miss).toEqual([]);
-    expect(scene.panels.map(p=>p.id)).toEqual(["main","antilles","micro","polynesia"]);
+    expect(scene.clusters.map(c=>c.id)).toEqual(["antilles","micro","polynesia"]);
   });
 
   it("phones get the plain world map with no boxes",async()=>{
