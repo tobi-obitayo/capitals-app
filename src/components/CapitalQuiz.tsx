@@ -35,6 +35,9 @@ interface Props{
   onExit:()=>void;
 }
 
+/** keep the Next / Finish button on screen when feedback appears under a tall question */
+const revealNext=(el:HTMLElement|null)=>{el?.scrollIntoView({block:"nearest"})};
+
 /**
  * Timed "type the answer" quiz: the capital of a country, or the country a flag belongs to (cfg.kind "flag").
  * The map frame is desktop only: on phones typing needs the room.
@@ -174,7 +177,7 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
               <>
                 <div className="kind">Which country's flag is this?</div>
                 <FlagImg key={q.k} k={q.k} priority alt="The flag to identify"
-                  className="mx-auto mt-3 w-[min(100%,420px,calc(var(--vvh,100dvh)*.6_-_130px))]"/>
+                  className="mx-auto mt-3 w-[min(100%,420px,calc(var(--vvh,100dvh)*.4_-_40px))]"/>
               </>
             ):(
               <>
@@ -196,7 +199,7 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
               </div>
             )}
             {fb
-              ?<button type="button" className="btn" onClick={next}>{i+1>=order.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
+              ?<button type="button" className="btn next-btn" ref={revealNext} onClick={next}>{i+1>=order.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
               :cfg.spell&&<button type="submit" className="btn">Check<span className="kbd-only"><kbd>↵</kbd></span></button>}
           </form>
         </>

@@ -305,9 +305,8 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
   return(
     <>
       <ModalShell title={`${cn} ${flagsOn?"Flags":"Capitals"}`} sub={sub} onClose={onClose}
-        // phones: a flag question has no use for the map until it is answered, so the flag gets the room
-        hideMap={screen==="run"&&(mi===2||(mobile&&flagShown))}
-        compactMap={mobile&&flagsOn&&screen==="run"}
+        // phones: flag rounds have no map at all, so the flag and the answer controls fit without scrolling
+        hideMap={screen==="run"&&(mi===2||(mobile&&flagsOn))}
         setupMap={setupMap}
         right={
           <DrillMap cn={cn} fill={fill} hl={hl} showLegend={screen!=="run"} bottomPad={setupMap?SETUP_CTA_PAD:0}
@@ -353,7 +352,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
                 <>
                   <div className="kind">Which country's flag is this?</div>
                   <FlagImg key={q.k} k={q.k} priority alt="The flag to identify"
-                    className="mx-auto mt-3 w-[min(100%,460px,calc(var(--vvh,100dvh)*.5))]"/>
+                    className="mx-auto mt-3 w-[min(100%,460px,calc(var(--vvh,100dvh)*.3))]"/>
                 </>
               ):(
                 <>
@@ -411,7 +410,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
                     })}
                   </div>
                 )}
-                {sel!==null&&<button className="btn" ref={el=>el?.focus({preventScroll:true})} style={{marginTop:12}} onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>}
+                {sel!==null&&<button className="btn" ref={el=>{if(el){el.focus({preventScroll:true});el.scrollIntoView({block:"nearest"})}}} style={{marginTop:12}} onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>}
               </>
             )}
 
@@ -428,7 +427,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
                   </div>
                 )}
                 {fb
-                  ?<button type="button" className="btn" onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
+                  ?<button type="button" className="btn next-btn" ref={el=>el?.scrollIntoView({block:"nearest"})} onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
                   :cfg.spell&&<button type="submit" className="btn">Check<span className="kbd-only"><kbd>↵</kbd></span></button>}
               </form>
             )}

@@ -135,7 +135,7 @@ dialog.modal[open]{display:flex}
   dialog.modal{inset:var(--vvt,0px) 0 auto 0;margin:0;width:100%;height:var(--vvh,100dvh);border-radius:0;box-shadow:none;animation:none}
   .m-head{padding:14px 16px;padding-top:max(14px,env(safe-area-inset-top));gap:10px}
   .m-head h2{font-size:17px}
-  .run-top{gap:10px;margin-bottom:20px;flex-wrap:wrap}
+  .run-top{gap:10px;margin-bottom:12px;flex-wrap:wrap}
   .run-top .prog{min-width:120px;flex:1 1 120px}
   .setup-cta{
     display:flex;align-items:center;gap:10px;position:absolute;left:0;right:0;bottom:0;z-index:3;
@@ -229,6 +229,8 @@ select:focus{outline:2px solid var(--navy);outline-offset:0}
 .q h3{margin:6px 0 0;font-size:42px;line-height:1.1;font-weight:700;color:var(--navy);letter-spacing:-.02em}
 .flip{min-height:150px;border:1px solid var(--line);background:var(--soft);border-radius:14px;display:grid;place-items:center;text-align:center;padding:12px;color:var(--faint);font-weight:500;width:100%;transition:all .15s}
 .flip.on{background:var(--navy);border-color:var(--navy);color:#fff;font-size:28px;font-weight:700}
+/* phones: a shorter card so the top bar (Exit, 1 / 16), card and both buttons fit without scrolling */
+@media(max-width:900px){.flip{min-height:84px}.q{margin-bottom:14px}}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 @media(max-width:560px){
   .opts,.row2{grid-template-columns:1fr}
@@ -247,7 +249,8 @@ input[type=text]{width:100%;font:inherit;font-size:18px;padding:14px 16px;border
 input[type=text]:focus{outline:2px solid var(--navy);outline-offset:0;border-color:var(--navy)}
 .fb{border-radius:11px;padding:12px 14px;font-size:15px}
 .fb.ok{background:var(--ok-soft);color:var(--ok)} .fb.bad{background:var(--bad-soft);color:var(--bad)}
-.done{text-align:center}
+.next-btn,.left .btn{scroll-margin-bottom:72px}
+.done{text-align:center;margin-bottom:24px}
 .done .pct{font-size:60px;font-weight:700;color:var(--navy);letter-spacing:-.03em;margin:4px 0}
 .review{background:var(--gold-soft);border-radius:12px;padding:14px 16px;margin:18px 0;text-align:left}
 .review h4{margin:0 0 8px;font-size:13px;color:var(--navy)}
