@@ -1,6 +1,7 @@
 import {useEffect,useId,useRef,useState} from "react";
 import {toast} from "sonner";
 import {resetProgress} from "../progress";
+import {clearHistory} from "../history";
 import {Button} from "./ui/button";
 import {Input} from "./ui/input";
 import {Label} from "./ui/label";
@@ -35,7 +36,7 @@ export function ResetProgressDialog({open,onOpenChange}:Props){
 
   const confirm=()=>{
     if(!matched)return;
-    resetProgress();
+    resetProgress();clearHistory();
     onOpenChange(false);
     toast("Progress reset");
   };

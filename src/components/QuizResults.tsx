@@ -7,9 +7,12 @@ import {DrillMap} from "./DrillMap";
 import {Seg} from "./ui";
 import {ModalShell} from "./ModalShell";
 import {FlagImg} from "./FlagImg";
+import type {Comparison,QuizRun} from "../history";
 
 interface Props{
   result:QuizResult;
+  /** how this run compares with earlier runs of the same quiz */
+  cmp?:Comparison;
   onRetry:()=>void;
   onReview:(missed:Country[])=>void;
   onSetup:()=>void;
@@ -17,6 +20,16 @@ interface Props{
 }
 
 const REASON={done:"Quiz complete",time:"Time's up",giveup:"You gave up"} as const;
+
+const pctOf=(r:QuizRun)=>r.n?Math.round(r.ok/r.n*100):0;
+
+/** one quiet line under the score: a new best, or the best and last scores of this same quiz */
+function CompareLine({cmp}:{cmp?:Comparison}){
+  if(!cmp?.best)return null;
+  if(cmp.newBest)return <div className="res-cmp best">New best · was {pctOf(cmp.best)}% in {fmtTime(cmp.best.sec)}</div>;
+  const last=cmp.prev&&cmp.prev!==cmp.best?` · Last ${pctOf(cmp.prev)}%`:"";
+  return <div className="res-cmp">Best {pctOf(cmp.best)}% in {fmtTime(cmp.best.sec)}{last}</div>;
+}
 
 function detail(r:QuizResult,it:ItemResult){
   if(it.status==="ok")return r.cfg.kind==="find"&&it.attempts===0?"First try":"";
@@ -27,7 +40,7 @@ function detail(r:QuizResult,it:ItemResult){
 }
 
 /** Percentage, every answer (missed first) and the map in green and red. */
-export function QuizResults({result,onRetry,onReview,onSetup,onClose}:Props){
+export function QuizResults({result,cmp,onRetry,onReview,onSetup,onClose}:Props){
   const {ok,total,pct}=score(result);
   const missed=result.items.filter(i=>i.status!=="ok");
   const got=result.items.filter(i=>i.status==="ok");
@@ -93,6 +106,7 @@ export function QuizResults({result,onRetry,onReview,onSetup,onClose}:Props){
             <div className="res-sub">
               {ok} of {total} correct · {fmtTime(result.elapsed)}{result.cfg.hard&&result.cfg.kind==="find"?" · Hard mode":""}
             </div>
+            <CompareLine cmp={cmp}/>
           </div>
         </div>
         <div className="resbar" aria-hidden="true">

@@ -6,6 +6,8 @@ import {currentCode,restoreCode} from "../backup";
 import {overall,stats,useProgress,type Topic} from "../progress";
 import {CROSS,SET_INFO,updateSettings,useSettings,type CountrySet} from "../sets";
 import {useWorldUnlocked} from "../unlock";
+import {topicOf,useHistory,type QuizRun} from "../history";
+import {fmtTime} from "../util";
 import {BottomDrawer} from "./Drawer";
 import {InfoPopover} from "./InfoPopover";
 import {ResetProgressDialog} from "./ResetProgressDialog";
@@ -76,8 +78,42 @@ function ProgressBody({onOpen,onHover}:SharedProps){
           );
         })}
       </div>
+      <RecentQuizzes topic={topic}/>
       <SupportCreator/>
     </>
+  );
+}
+
+const KIND_NAME={find:"Find the country",capital:"Name the capital",flag:"Name the flag"} as const;
+const DAY=864e5;
+/** Today, Yesterday, 3 days ago, then a short date */
+function when(at:number,now=Date.now()){
+  const days=Math.round((new Date(now).setHours(0,0,0,0)-new Date(at).setHours(0,0,0,0))/DAY);
+  if(days<=0)return"Today";
+  if(days===1)return"Yesterday";
+  if(days<7)return`${days} days ago`;
+  return new Date(at).toLocaleDateString(undefined,{day:"numeric",month:"short"});
+}
+
+/** the last few finished quizzes for this topic (saved in src/history.ts) */
+function RecentQuizzes({topic}:{topic:Topic}){
+  const runs=useHistory().filter(r=>topicOf(r.kind)===topic).slice(0,5);
+  if(!runs.length)return null;
+  const pct=(r:QuizRun)=>r.n?Math.round(r.ok/r.n*100):0;
+  return(
+    <div className="p-sec">
+      <div className="lbl">Recent quizzes</div>
+      <ul className="m-0 grid list-none gap-2.5 p-0">
+        {runs.map(r=>(
+          <li key={r.at} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3">
+            <span className="truncate text-[13px] font-semibold">{r.cn} · {KIND_NAME[r.kind]}</span>
+            <span className="text-[13px] font-semibold tabular-nums">{pct(r)}%</span>
+            <span className="text-xs text-muted-foreground">{when(r.at)}{r.hard?" · Hard":""}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">{r.ok}/{r.n} · {fmtTime(r.sec)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

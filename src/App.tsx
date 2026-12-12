@@ -15,6 +15,7 @@ import {DrillModal} from "./components/DrillModal";
 import {FindQuiz} from "./components/FindQuiz";
 import {CapitalQuiz} from "./components/CapitalQuiz";
 import {QuizResults} from "./components/QuizResults";
+import {recordRun,type Comparison} from "./history";
 import {InfoIcon,Seg} from "./components/ui";
 import {Toaster} from "./components/ui/sonner";
 
@@ -24,7 +25,7 @@ type Overlay=
   |null
   |{t:"drill";cn:Scope}
   |{t:"find"|"capital"|"flag";cn:Scope;cfg:QuizCfg;items:Country[];run:number}
-  |{t:"results";cn:Scope;result:QuizResult};
+  |{t:"results";cn:Scope;result:QuizResult;cmp:Comparison};
 
 /** phones held sideways: the screen is short, so the buttons fade away and the map gets all of it */
 function useMedia(q:string){
@@ -190,17 +191,17 @@ export default function App(){
       )}
       {overlay?.t==="find"&&(
         <FindQuiz key={overlay.run} cn={overlay.cn} cfg={overlay.cfg} items={overlay.items}
-          onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result})}
+          onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result,cmp:recordRun(result)})}
           onExit={()=>setOverlay({t:"drill",cn:overlay.cn})}/>
       )}
       {(overlay?.t==="capital"||overlay?.t==="flag")&&(
         <CapitalQuiz key={overlay.run} cn={overlay.cn} cfg={overlay.cfg} items={overlay.items}
           showMap={prefs.quizMap} onShowMap={v=>setPrefs({...prefs,quizMap:v})}
-          onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result})}
+          onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result,cmp:recordRun(result)})}
           onExit={()=>setOverlay({t:"drill",cn:overlay.cn})}/>
       )}
       {overlay?.t==="results"&&(
-        <QuizResults result={overlay.result}
+        <QuizResults result={overlay.result} cmp={overlay.cmp}
           onRetry={()=>startQuiz(overlay.cn,overlay.result.cfg,overlay.result.items.map(i=>dataByName[i.k]))}
           onReview={missed=>startQuiz(overlay.cn,overlay.result.cfg,missed)}
           onSetup={()=>{setPrefs({...prefs,tab:"quiz",cfg:overlay.result.cfg});setOverlay({t:"drill",cn:overlay.cn})}}

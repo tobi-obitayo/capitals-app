@@ -429,6 +429,8 @@ body.chrome-idle .float,body.chrome-idle .handle,body.chrome-idle .hint,body.chr
 .res-sum{flex:none;display:flex;align-items:center;justify-content:center;gap:16px;text-align:left}
 .res-sum .pct{font-size:56px;font-weight:700;color:var(--navy);letter-spacing:-.03em;line-height:1}
 .res-sub{color:var(--muted);font-size:14px;margin-top:3px}
+.res-cmp{color:var(--muted);font-size:13px;margin-top:2px}
+.res-cmp.best{color:var(--ok);font-weight:600}
 .res-wrap .resbar{flex:none;width:100%;max-width:none;margin-top:12px}
 .res-tabs{flex:none;margin-top:14px}
 .res-title{flex:none;margin:14px 0 0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
