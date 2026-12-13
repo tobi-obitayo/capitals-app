@@ -23,6 +23,8 @@ export interface DailyMode{
   /** rounds that add to the score (the bonus round doesn't) */
   scored:(i:number)=>boolean;
   onRound:(i:number,r:DailyRound)=>void;
+  /** rounds already played in an earlier sitting: the quiz resumes after them */
+  done?:readonly DailyRound[];
 }
 
 interface Props{
@@ -68,8 +70,8 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   /** daily: an answer to frame once the next map has been laid out */
   const pendingFrame=useRef<{k:string;tap:[number,number]|null}|null>(null);
   const [,force]=useReducer((n:number)=>n+1,0);
-  const idx=useRef(0);
-  const status=useRef<Record<string,Status>>({});
+  const idx=useRef(daily?.done?.length??0);
+  const status=useRef<Record<string,Status>>(Object.fromEntries((daily?.done??[]).map(r=>[r.k,r.pts>=MAX_POINTS?"ok":"bad"])));
   const attempts=useRef<Record<string,number>>({});
   const flash=useRef<{name:string;t0:number}|null>(null);
   const finished=useRef(false);
@@ -79,7 +81,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   const [reveal,setRevealState]=useState<Reveal|null>(null);
   const revealRef=useRef<Reveal|null>(null);
   const setReveal=(r:Reveal|null)=>{revealRef.current=r;setRevealState(r);dirty.current=true};
-  const [score,setScore]=useState(0);
+  const [score,setScore]=useState(()=>(daily?.done??[]).reduce((s,r,i)=>s+(daily!.scored(i)?r.pts:0),0));
 
   const canvasRef=useRef<HTMLCanvasElement>(null);
   const hudRef=useRef<HTMLDivElement>(null);

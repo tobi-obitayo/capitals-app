@@ -13,7 +13,7 @@ import {THEMES,THEME_NAMES,TIERS,TIER_OF,type DailyTier,type ThemeName} from "./
 /* ---------- day numbers ---------- */
 
 /** puzzle #1 is played on this local date (a Monday) */
-export const LAUNCH_DATE:readonly [year:number,month:number,day:number]=[2026,12,7];
+export const LAUNCH_DATE:readonly [year:number,month:number,day:number]=[2026,12,13];
 const DAY_MS=86_400_000;
 const LAUNCH_UTC=Date.UTC(LAUNCH_DATE[0],LAUNCH_DATE[1]-1,LAUNCH_DATE[2]);
 
@@ -240,3 +240,33 @@ export function shareText(day:number,rec:DailyRecord,days:number=streak(day)):st
     SHARE_URL,
   ].join("\n");
 }
+
+/* ---------- a puzzle in progress (capitals.dailyrun.v1) ---------- */
+
+/**
+ * The rounds played so far today, saved after every answer, so leaving halfway and coming back resumes where
+ * the player left off instead of starting over with the answers already seen.
+ */
+export interface DailyRun{
+  day:number;
+  /** the countries in play order, fixed when the run starts (the bonus depends on history, which can change) */
+  keys:string[];
+  rounds:DailyRound[];
+  /** seconds played before the current sitting */
+  sec:number;
+}
+const RUN_KEY="capitals.dailyrun.v1";
+const validRun=(r:unknown):r is DailyRun=>{
+  const x=r as DailyRun;
+  return !!x&&typeof x==="object"&&Number.isInteger(x.day)&&Array.isArray(x.keys)&&x.keys.every(k=>typeof k==="string")
+    &&Array.isArray(x.rounds)&&x.rounds.every(validRound)&&typeof x.sec==="number";
+};
+/** the saved run for `day`, or null (a run from another day is ignored) */
+export function getRun(day:number):DailyRun|null{
+  try{
+    const r=JSON.parse(localStorage.getItem(RUN_KEY)||"null");
+    return validRun(r)&&r.day===day?r:null;
+  }catch{return null}
+}
+export function saveRun(run:DailyRun){try{localStorage.setItem(RUN_KEY,JSON.stringify(run))}catch{/* ignore */}}
+export function clearRun(){try{localStorage.removeItem(RUN_KEY)}catch{/* ignore */}}

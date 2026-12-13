@@ -38,14 +38,14 @@ describe("tiers",()=>{
 
 describe("day numbers",()=>{
   it("puzzle #1 is the launch date and the day rolls over at local midnight",()=>{
-    expect(dayNumber(new Date(2026,11,7,0,0,0))).toBe(1);
-    expect(dayNumber(new Date(2026,11,7,23,59,59))).toBe(1);
-    expect(dayNumber(new Date(2026,11,8,0,0,0))).toBe(2);
-    expect(dayNumber(new Date(2026,11,6,23,59))).toBe(0);
+    expect(dayNumber(new Date(2026,11,13,0,0,0))).toBe(1);
+    expect(dayNumber(new Date(2026,11,13,23,59,59))).toBe(1);
+    expect(dayNumber(new Date(2026,11,14,0,0,0))).toBe(2);
+    expect(dayNumber(new Date(2026,11,12,23,59))).toBe(0);
   });
 
   it("dateOf is local midnight and round-trips for years",()=>{
-    expect(dateOf(1)).toEqual(new Date(2026,11,7));
+    expect(dateOf(1)).toEqual(new Date(2026,11,13));
     for(let d=-30;d<800;d++){
       const at=dateOf(d);
       expect(at.getHours()).toBe(0);
@@ -101,20 +101,20 @@ describe("puzzleFor",()=>{
     });
     expect(lines).toMatchInlineSnapshot(`
       [
-        "#1: Russia, Peru, Latvia, Barbados, Saint Kitts and Nevis",
-        "#2: Germany, Brazil, Belarus, Turkmenistan, Samoa",
-        "#3: Portugal, Turkey, Ecuador, Andorra, South Sudan",
-        "#4: Greece, Nepal, Guatemala, Sierra Leone, Equatorial Guinea",
-        "#5: Mexico, South Korea, Ghana, Malawi, Seychelles",
-        "#6: Hungary, Kenya, Georgia, Moldova, Nauru",
-        "#7 [Islands]: Ireland, Iceland, Bahrain, Fiji, Nauru",
-        "#8: United States, Indonesia, Dominican Republic, Cameroon, Solomon Islands",
-        "#9: United Kingdom, North Korea, Bulgaria, Gabon, Côte d'Ivoire",
-        "#10: Japan, Venezuela, South Africa, Tajikistan, Antigua and Barbuda",
-        "#11: Netherlands, Colombia, Slovenia, Honduras, Sri Lanka",
-        "#12: Austria, Syria, Paraguay, El Salvador, Benin",
-        "#13: Poland, Norway, Yemen, Fiji, Saint Vincent and the Grenadines",
-        "#14 [Landlocked]: Hungary, Afghanistan, Slovakia, Turkmenistan, Burundi",
+        "#1 [Islands]: Ireland, Iceland, Bahrain, Fiji, Nauru",
+        "#2: Russia, Peru, Latvia, Barbados, Saint Kitts and Nevis",
+        "#3: Germany, Brazil, Belarus, Turkmenistan, Samoa",
+        "#4: Portugal, Turkey, Ecuador, Andorra, South Sudan",
+        "#5: Greece, Nepal, Guatemala, Sierra Leone, Equatorial Guinea",
+        "#6: Mexico, South Korea, Ghana, Malawi, Seychelles",
+        "#7: Hungary, Kenya, Georgia, Moldova, Nauru",
+        "#8 [Landlocked]: Hungary, Afghanistan, Slovakia, Turkmenistan, Burundi",
+        "#9: United States, Indonesia, Dominican Republic, Cameroon, Solomon Islands",
+        "#10: United Kingdom, North Korea, Bulgaria, Gabon, Côte d'Ivoire",
+        "#11: Japan, Venezuela, South Africa, Tajikistan, Antigua and Barbuda",
+        "#12: Netherlands, Colombia, Slovenia, Honduras, Sri Lanka",
+        "#13: Austria, Syria, Paraguay, El Salvador, Benin",
+        "#14: Poland, Norway, Yemen, Fiji, Saint Vincent and the Grenadines",
       ]
     `);
   });
@@ -124,9 +124,9 @@ describe("Sunday themes",()=>{
   const sundays=Array.from({length:84},(_,i)=>i+1).filter(isSunday);
 
   it("Sundays rotate through the themes, and only Sundays are themed",()=>{
-    expect(sundays[0]).toBe(7);
+    expect(sundays[0]).toBe(1);   // launch day, 13 Dec 2026, is a Sunday
     expect(sundays.slice(0,7).map(d=>puzzleFor(d).theme)).toEqual([...THEME_NAMES,THEME_NAMES[0]]);
-    expect(puzzleFor(8).theme).toBeNull();
+    expect(puzzleFor(2).theme).toBeNull();
   });
 
   it("every round comes from the theme, easy to hard",()=>{
@@ -216,11 +216,31 @@ describe("shareText",()=>{
   });
 
   it("names the theme on Sundays and uses the saved streak by default",()=>{
-    saveDaily(6,rec([1000]));
+    saveDaily(7,rec([1000]));
     const r=rec([1000,900,499,500,0]);
-    saveDaily(7,r);
-    expect(shareText(7,r)).toBe(
-      "Daily Capitals #7 · 2,899 / 5,000 · Islands\n🟩🟨🟥🟨🟥\n🔥 2 day streak\nlearncapitals.vercel.app",
+    saveDaily(8,r);
+    expect(shareText(8,r)).toBe(
+      "Daily Capitals #8 · 2,899 / 5,000 · Landlocked\n🟩🟨🟥🟨🟥\n🔥 2 day streak\nlearncapitals.vercel.app",
     );
+  });
+});
+
+describe("a puzzle in progress",()=>{
+  it("is kept for its own day only and can be cleared",async()=>{
+    const {clearRun,getRun,saveRun}=await import("../src/daily");
+    clearRun();
+    expect(getRun(6)).toBeNull();
+    saveRun({day:6,keys:["Hungary","Kenya"],rounds:[{k:"Hungary",tapped:[19,47],km:0,pts:1000}],sec:12});
+    expect(getRun(6)?.rounds).toHaveLength(1);
+    expect(getRun(7)).toBeNull();
+    clearRun();
+    expect(getRun(6)).toBeNull();
+  });
+  it("ignores damaged data",async()=>{
+    const {getRun}=await import("../src/daily");
+    localStorage.setItem("capitals.dailyrun.v1","{\"day\":6,\"keys\":\"x\"}");
+    expect(getRun(6)).toBeNull();
+    localStorage.setItem("capitals.dailyrun.v1","not json");
+    expect(getRun(6)).toBeNull();
   });
 });

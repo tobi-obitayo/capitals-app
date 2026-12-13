@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import NumberFlow from "@number-flow/react";
 import {toast} from "sonner";
+import {trackDaily} from "../analytics";
 import {CircleCheckIcon,CircleDotIcon,CircleMinusIcon,CircleXIcon,Share2Icon} from "lucide-react";
 import {dataByName} from "../data";
 import {dateOf,dayNumber,MAX_POINTS,MAX_TOTAL,puzzleFor,shareText,streak,type DailyRecord,type DailyRound} from "../daily";
@@ -34,12 +35,12 @@ function useNextIn(day:number){
 }
 
 /** the share line: the phone's share sheet where there is one, otherwise the clipboard */
-async function share(text:string){
+async function share(day:number,text:string){
   if(typeof navigator.share==="function"&&matchMedia("(pointer: coarse)").matches){
-    try{await navigator.share({text});return}
+    try{await navigator.share({text});trackDaily({name:"daily_share",day,method:"share_sheet"});return}
     catch(e){if((e as Error).name==="AbortError")return}   // closed the sheet: nothing to do
   }
-  try{await navigator.clipboard.writeText(text);toast("Copied. Paste it anywhere to share.")}
+  try{await navigator.clipboard.writeText(text);toast("Copied. Paste it anywhere to share.");trackDaily({name:"daily_share",day,method:"clipboard"})}
   catch{toast("This browser blocked copying.")}
 }
 
@@ -116,7 +117,7 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
         </div>
 
         <div className="res-actions">
-          <Button type="button" className="h-11 w-full text-base" autoFocus onClick={()=>void share(text)}>
+          <Button type="button" className="h-11 w-full text-base" autoFocus onClick={()=>void share(day,text)}>
             <Share2Icon/>Share result
           </Button>
           <Button type="button" variant="ghost" className="h-11 w-full" onClick={onClose}>Back to map</Button>

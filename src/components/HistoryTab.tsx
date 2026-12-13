@@ -5,6 +5,7 @@ import type {Topic} from "../progress";
 import {fmtTime} from "../util";
 import {FlagImg} from "./FlagImg";
 import {ScoreChart} from "./ScoreChart";
+import {DailyHistory} from "./DailyHistory";
 import {Seg} from "./ui";
 import {Button} from "./ui/button";
 
@@ -28,7 +29,7 @@ const Stat=({n,label}:{n:string;label:string})=>(
 );
 
 /** past quizzes: totals, a score chart per quiz, the countries missed most, every run */
-export function HistoryTab({onPractice}:{onPractice:(topic:Topic,countries:string[])=>void}){
+export function HistoryTab({onPractice,onOpenDaily}:{onPractice:(topic:Topic,countries:string[])=>void;onOpenDaily:(day:number)=>void}){
   const [topic,setTopic]=useState<Topic>("capitals");
   const all=useHistory();
   const runs=all.filter(r=>topicOf(r.kind)===topic);
@@ -46,10 +47,13 @@ export function HistoryTab({onPractice}:{onPractice:(topic:Topic,countries:strin
     </div>
   );
 
+  const daily=topic==="capitals"&&<DailyHistory onOpenDaily={onOpenDaily}/>;
+
   if(!runs.length){
     return(
       <>
         {toggle}
+        {daily}
         <p className="mt-6 text-center text-sm text-muted-foreground">
           No {topic==="flags"?"flag ":""}quizzes yet. Finish a quiz and it shows up here.
         </p>
@@ -67,6 +71,7 @@ export function HistoryTab({onPractice}:{onPractice:(topic:Topic,countries:strin
   return(
     <>
       {toggle}
+      {daily&&<div className="mb-4">{daily}</div>}
       <div className="grid grid-cols-3 gap-2">
         <Stat n={String(s.played)} label={s.played===1?"Quiz":"Quizzes"}/>
         <Stat n={`${s.avg}%`} label="Average"/>

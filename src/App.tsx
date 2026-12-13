@@ -18,7 +18,8 @@ import {QuizResults} from "./components/QuizResults";
 import {recordRun,type Comparison} from "./history";
 import {DailyGame} from "./components/DailyGame";
 import {DailyResults} from "./components/DailyResults";
-import {dayNumber,type DailyRecord} from "./daily";
+import {DailyButton} from "./components/DailyButton";
+import {dayNumber,getDaily,type DailyRecord} from "./daily";
 import {InfoIcon,Seg} from "./components/ui";
 import {Toaster} from "./components/ui/sonner";
 
@@ -32,14 +33,14 @@ type Overlay=
   |{t:"daily";day:number}
   |{t:"dailyResults";day:number;rec:DailyRecord};
 
-/** dev only, until the Daily button lands: ?daily opens today's puzzle, ?daily&dailyDate=2026-12-14 another day's */
+/** dev only: ?daily plays today's puzzle again (even if done), ?daily&dailyDate=2026-12-14 another day's */
 function devDailyDay():number|null{
   if(!import.meta.env.DEV)return null;
   const q=new URLSearchParams(location.search);
   if(!q.has("daily"))return null;
   const d=q.get("dailyDate");
   const m=d&&/^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
-  return dayNumber(m?new Date(+m[1],+m[2]-1,+m[3]):new Date());
+  return Math.max(1,dayNumber(m?new Date(+m[1],+m[2]-1,+m[3]):new Date()));   // before launch: puzzle #1
 }
 
 /** phones held sideways: the screen is short, so the buttons fade away and the map gets all of it */
@@ -104,6 +105,13 @@ export default function App(){
     const all=cfg.kind==="flag"?withFlags(countriesIn(cn)):countriesIn(cn);
     setOverlay({t:cfg.kind,cn,cfg,items:items??all,run:++runCounter.current});
   },[prefs,setPrefs]);
+
+  /** today's puzzle: played once a day, so a finished one opens its results */
+  const openDaily=useCallback((day=dayNumber())=>{
+    closeAll();setHighlight(null);setTouched(true);setCountry(null);
+    const rec=getDaily(day);
+    setOverlay(rec?{t:"dailyResults",day,rec}:day===dayNumber()?{t:"daily",day}:null);
+  },[]);
 
   /** back from a quiz to its continent; a practice mix under a still-locked World goes back to the map */
   const toDrill=(cn:Scope)=>setOverlay(cn===WORLD&&!worldUnlocked()?null:{t:"drill",cn});
@@ -181,12 +189,13 @@ export default function App(){
       {country&&!paused&&<CountryCard name={country} onOpen={cn=>openDrill(cn)} onClose={()=>setCountry(null)}/>}
 
       <Toaster position="top-center"/>
-      <div className="float tl">
+      <div className="float tl flex items-center gap-2">
         <button id="info-btn" className="icon-btn" aria-label="About and progress" aria-expanded={panelOpen}
           aria-controls={mobile?undefined:"panel"}
           onClick={()=>setPanelOpen(o=>!o)}><InfoIcon size={18}/></button>
+        {!paused&&<DailyButton onOpen={()=>openDaily()}/>}
       </div>
-      <AboutPanel open={panelOpen} onOpenChange={setPanelOpen} onOpen={openDrill} onHover={setHighlight} onPractice={practice} mobile={mobile}/>
+      <AboutPanel open={panelOpen} onOpenChange={setPanelOpen} onOpen={openDrill} onHover={setHighlight} onPractice={practice} onOpenDaily={openDaily} mobile={mobile}/>
 
       <div className="float tr">
         <Seg label="Map view" value={view} onChange={setView}

@@ -33,6 +33,8 @@ interface SharedProps{
 interface AboutProps extends SharedProps{
   /** History tab: start a quiz on the countries missed most */
   onPractice:(topic:Topic,countries:string[])=>void;
+  /** History tab: a day's Daily Capitals results */
+  onOpenDaily:(day:number)=>void;
   open:boolean;
   onOpenChange:(open:boolean)=>void;
   mobile:boolean;
@@ -242,7 +244,7 @@ function SettingsBody({onReset}:{onReset:()=>void}){
 }
 
 /** One surface, three tabs: Progress (default), History and Settings. bottom drawer on mobile, left inspector on desktop. */
-export function AboutPanel({open,onOpenChange,onOpen,onHover,onPractice,mobile}:AboutProps){
+export function AboutPanel({open,onOpenChange,onOpen,onHover,onPractice,onOpenDaily,mobile}:AboutProps){
   useProgress();
   const [view,setView]=useState<View>("progress");
   const [resetOpen,setResetOpen]=useState(false);
@@ -260,7 +262,7 @@ export function AboutPanel({open,onOpenChange,onOpen,onHover,onPractice,mobile}:
   const body=view==="progress"
     ?<ProgressBody onOpen={onOpen} onHover={onHover}/>
     :view==="history"
-      ?<HistoryTab onPractice={onPractice}/>
+      ?<HistoryTab onPractice={onPractice} onOpenDaily={onOpenDaily}/>
       :<SettingsBody onReset={()=>setResetOpen(true)}/>;
 
   const dialog=<ResetProgressDialog open={resetOpen} onOpenChange={setResetOpen}/>;

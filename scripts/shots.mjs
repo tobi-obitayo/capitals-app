@@ -175,6 +175,34 @@ async function main(){
     await ctx.close();
   }
 
+  // --- Daily Capitals: one fixed date so the puzzle is the same every run ---
+  {
+    const {ctx,page}=await newPage();
+    await page.clock.setFixedTime(new Date("2026-12-13T10:00:00"));
+    await openAfricaDrill(page);
+    await shot(page,"12-daily-button","Landing on launch day: the Daily button, not yet played");
+    await page.getByRole("button",{name:/Daily Capitals/}).click();
+    await pause(1200);
+    await shot(page,"13-daily-round","Daily: pick a continent, then tap the country");
+    await page.getByRole("button",{name:"Europe",exact:true}).click();
+    await pause(900);
+    await page.keyboard.press("s");   // pass: shows the answer
+    await pause(1200);
+    await shot(page,"14-daily-reveal","Daily: the answer revealed");
+    for(let i=1;i<5;i++){
+      await page.keyboard.press("Enter");await pause(400);
+      await page.keyboard.press("s");await pause(400);
+    }
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(".modal");
+    await pause(1500);
+    await shot(page,"15-daily-results","Daily results: score, rounds, share");
+    await page.getByRole("button",{name:"Back to map"}).click();
+    await pause(600);
+    await shot(page,"16-daily-done","Landing after playing: score and streak on the Daily button");
+    await ctx.close();
+  }
+
   await browser.close();
   await server.close();
 }
