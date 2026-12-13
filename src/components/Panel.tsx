@@ -6,8 +6,7 @@ import {currentCode,restoreCode} from "../backup";
 import {overall,stats,useProgress,type Topic} from "../progress";
 import {CROSS,SET_INFO,updateSettings,useSettings,type CountrySet} from "../sets";
 import {useWorldUnlocked} from "../unlock";
-import {topicOf,useHistory,type QuizRun} from "../history";
-import {fmtTime} from "../util";
+import {HistoryTab} from "./HistoryTab";
 import {BottomDrawer} from "./Drawer";
 import {InfoPopover} from "./InfoPopover";
 import {ResetProgressDialog} from "./ResetProgressDialog";
@@ -22,8 +21,8 @@ const SET_NOTE:Record<CountrySet,string>={
   all:"Everyone above + 7 more states",
 };
 
-type View="progress"|"settings";
-const TABS:{value:View;label:string}[]=[{value:"progress",label:"Progress"},{value:"settings",label:"Settings"}];
+type View="progress"|"history"|"settings";
+const TABS:{value:View;label:string}[]=[{value:"progress",label:"Progress"},{value:"history",label:"History"},{value:"settings",label:"Settings"}];
 
 interface SharedProps{
   /** open a continent's drill; `topic` is the Capitals / Flags view the player was looking at */
@@ -32,6 +31,8 @@ interface SharedProps{
 }
 
 interface AboutProps extends SharedProps{
+  /** History tab: start a quiz on the countries missed most */
+  onPractice:(topic:Topic,countries:string[])=>void;
   open:boolean;
   onOpenChange:(open:boolean)=>void;
   mobile:boolean;
@@ -78,42 +79,8 @@ function ProgressBody({onOpen,onHover}:SharedProps){
           );
         })}
       </div>
-      <RecentQuizzes topic={topic}/>
       <SupportCreator/>
     </>
-  );
-}
-
-const KIND_NAME={find:"Find the country",capital:"Name the capital",flag:"Name the flag"} as const;
-const DAY=864e5;
-/** Today, Yesterday, 3 days ago, then a short date */
-function when(at:number,now=Date.now()){
-  const days=Math.round((new Date(now).setHours(0,0,0,0)-new Date(at).setHours(0,0,0,0))/DAY);
-  if(days<=0)return"Today";
-  if(days===1)return"Yesterday";
-  if(days<7)return`${days} days ago`;
-  return new Date(at).toLocaleDateString(undefined,{day:"numeric",month:"short"});
-}
-
-/** the last few finished quizzes for this topic (saved in src/history.ts) */
-function RecentQuizzes({topic}:{topic:Topic}){
-  const runs=useHistory().filter(r=>topicOf(r.kind)===topic).slice(0,5);
-  if(!runs.length)return null;
-  const pct=(r:QuizRun)=>r.n?Math.round(r.ok/r.n*100):0;
-  return(
-    <div className="p-sec">
-      <div className="lbl">Recent quizzes</div>
-      <ul className="m-0 grid list-none gap-2.5 p-0">
-        {runs.map(r=>(
-          <li key={r.at} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3">
-            <span className="truncate text-[13px] font-semibold">{r.cn} · {KIND_NAME[r.kind]}</span>
-            <span className="text-[13px] font-semibold tabular-nums">{pct(r)}%</span>
-            <span className="text-xs text-muted-foreground">{when(r.at)}{r.hard?" · Hard":""}</span>
-            <span className="text-xs text-muted-foreground tabular-nums">{r.ok}/{r.n} · {fmtTime(r.sec)}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
@@ -274,8 +241,8 @@ function SettingsBody({onReset}:{onReset:()=>void}){
   );
 }
 
-/** One surface, two tabs: Progress (default) and Settings. bottom drawer on mobile, left inspector on desktop. */
-export function AboutPanel({open,onOpenChange,onOpen,onHover,mobile}:AboutProps){
+/** One surface, three tabs: Progress (default), History and Settings. bottom drawer on mobile, left inspector on desktop. */
+export function AboutPanel({open,onOpenChange,onOpen,onHover,onPractice,mobile}:AboutProps){
   useProgress();
   const [view,setView]=useState<View>("progress");
   const [resetOpen,setResetOpen]=useState(false);
@@ -288,11 +255,13 @@ export function AboutPanel({open,onOpenChange,onOpen,onHover,mobile}:AboutProps)
     return()=>window.clearTimeout(id);
   },[open]);
 
-  const tabs=(full:boolean)=><Seg full={full} label="Progress or settings" value={view} onChange={setView} options={TABS}/>;
+  const tabs=(full:boolean)=><Seg full={full} label="Progress, history or settings" value={view} onChange={setView} options={TABS}/>;
 
   const body=view==="progress"
     ?<ProgressBody onOpen={onOpen} onHover={onHover}/>
-    :<SettingsBody onReset={()=>setResetOpen(true)}/>;
+    :view==="history"
+      ?<HistoryTab onPractice={onPractice}/>
+      :<SettingsBody onReset={()=>setResetOpen(true)}/>;
 
   const dialog=<ResetProgressDialog open={resetOpen} onOpenChange={setResetOpen}/>;
 

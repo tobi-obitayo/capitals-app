@@ -87,6 +87,41 @@ export function recordRun(r:QuizResult,at=Date.now()):Comparison{
   return cmp;
 }
 
+/* ---------- summaries for the History tab (pure: pass the runs in) ---------- */
+
+export const pctOf=(r:Pick<QuizRun,"ok"|"n">)=>r.n?Math.round(r.ok/r.n*100):0;
+export const KIND_NAME:Record<QuizKind,string>={find:"Find the country",capital:"Name the capital",flag:"Name the flag"};
+
+/** one id per distinct quiz (the runs `compare` treats as the same) */
+export const quizKey=(r:Pick<QuizRun,"cn"|"kind"|"n"|"hard">)=>`${r.cn}|${r.kind}|${r.n}|${r.hard?1:0}`;
+export const quizLabel=(r:Pick<QuizRun,"cn"|"kind"|"n"|"hard">)=>
+  `${r.cn} · ${KIND_NAME[r.kind]} (${r.n})${r.hard?" · Hard":""}`;
+
+/** the distinct quizzes played, most recently played first: [key, label] */
+export function quizKeys(list:readonly QuizRun[]):[string,string][]{
+  const seen=new Map<string,string>();
+  for(const r of list){const k=quizKey(r);if(!seen.has(k))seen.set(k,quizLabel(r))}
+  return [...seen];
+}
+
+/** the last `max` runs of one quiz, oldest first (the order a chart reads) */
+export const runsFor=(list:readonly QuizRun[],key:string,max=20)=>
+  list.filter(r=>quizKey(r)===key).slice(0,max).reverse();
+
+/** quizzes played, average and best score */
+export function summary(list:readonly QuizRun[]){
+  if(!list.length)return{played:0,avg:0,best:0};
+  const p=list.map(pctOf);
+  return{played:list.length,avg:Math.round(p.reduce((a,b)=>a+b,0)/p.length),best:Math.max(...p)};
+}
+
+/** the countries missed most often, ties broken by the most recent miss */
+export function oftenMissed(list:readonly QuizRun[],n=8):{k:string;count:number}[]{
+  const count=new Map<string,number>(),last=new Map<string,number>();
+  list.forEach((r,i)=>{for(const k of r.missed){count.set(k,(count.get(k)??0)+1);if(!last.has(k))last.set(k,i)}});
+  return [...count].sort((a,b)=>b[1]-a[1]||last.get(a[0])!-last.get(b[0])!).slice(0,n).map(([k,c])=>({k,count:c}));
+}
+
 export const getHistory=():readonly QuizRun[]=>runs;
 export function clearHistory(){runs=[];save();emit()}
 

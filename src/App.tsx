@@ -83,11 +83,25 @@ export default function App(){
   },[setPrefs]);
 
   const startQuiz=useCallback((cn:Scope,cfg:QuizCfg,items?:Country[])=>{
-    if(cn===WORLD&&!worldUnlocked())return;
-    setPrefs({...prefs,tab:"quiz",cfg});
+    // a hand-picked list (review missed, practice from History) may span continents; only the full World quiz is locked
+    if(cn===WORLD&&!items&&!worldUnlocked())return;
+    setPrefs({...prefs,tab:"quiz",cfg,topic:cfg.kind==="flag"?"flags":"capitals"});
     const all=cfg.kind==="flag"?withFlags(countriesIn(cn)):countriesIn(cn);
     setOverlay({t:cfg.kind,cn,cfg,items:items??all,run:++runCounter.current});
   },[prefs,setPrefs]);
+
+  /** back from a quiz to its continent; a practice mix under a still-locked World goes back to the map */
+  const toDrill=(cn:Scope)=>setOverlay(cn===WORLD&&!worldUnlocked()?null:{t:"drill",cn});
+
+  /** History tab: quiz the countries missed most, under their continent when they share one */
+  const practice=useCallback((topic:Topic,names:string[])=>{
+    const items=names.map(n=>dataByName[n]).filter(Boolean);
+    if(!items.length)return;
+    const cns=new Set(items.map(c=>c.cn));
+    const cn:Scope=cns.size===1?items[0].cn:WORLD;
+    closeAll();setHighlight(null);setTouched(true);setCountry(null);
+    startQuiz(cn,{...prefsRef.current.cfg,kind:topic==="flags"?"flag":"capital"},items);
+  },[startQuiz]);
 
   useEffect(()=>{if(view!=="flat"||panelOpen)setCountry(null)},[view,panelOpen]);
 
@@ -157,7 +171,7 @@ export default function App(){
           aria-controls={mobile?undefined:"panel"}
           onClick={()=>setPanelOpen(o=>!o)}><InfoIcon size={18}/></button>
       </div>
-      <AboutPanel open={panelOpen} onOpenChange={setPanelOpen} onOpen={openDrill} onHover={setHighlight} mobile={mobile}/>
+      <AboutPanel open={panelOpen} onOpenChange={setPanelOpen} onOpen={openDrill} onHover={setHighlight} onPractice={practice} mobile={mobile}/>
 
       <div className="float tr">
         <Seg label="Map view" value={view} onChange={setView}
@@ -192,19 +206,19 @@ export default function App(){
       {overlay?.t==="find"&&(
         <FindQuiz key={overlay.run} cn={overlay.cn} cfg={overlay.cfg} items={overlay.items}
           onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result,cmp:recordRun(result)})}
-          onExit={()=>setOverlay({t:"drill",cn:overlay.cn})}/>
+          onExit={()=>toDrill(overlay.cn)}/>
       )}
       {(overlay?.t==="capital"||overlay?.t==="flag")&&(
         <CapitalQuiz key={overlay.run} cn={overlay.cn} cfg={overlay.cfg} items={overlay.items}
           showMap={prefs.quizMap} onShowMap={v=>setPrefs({...prefs,quizMap:v})}
           onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result,cmp:recordRun(result)})}
-          onExit={()=>setOverlay({t:"drill",cn:overlay.cn})}/>
+          onExit={()=>toDrill(overlay.cn)}/>
       )}
       {overlay?.t==="results"&&(
         <QuizResults result={overlay.result} cmp={overlay.cmp}
           onRetry={()=>startQuiz(overlay.cn,overlay.result.cfg,overlay.result.items.map(i=>dataByName[i.k]))}
           onReview={missed=>startQuiz(overlay.cn,overlay.result.cfg,missed)}
-          onSetup={()=>{setPrefs({...prefs,tab:"quiz",cfg:overlay.result.cfg});setOverlay({t:"drill",cn:overlay.cn})}}
+          onSetup={()=>{setPrefs({...prefs,tab:"quiz",cfg:overlay.result.cfg});toDrill(overlay.cn)}}
           onClose={()=>setOverlay(null)}/>
       )}
     </>

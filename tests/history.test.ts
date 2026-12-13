@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import {beforeEach,describe,expect,it} from "vitest";
-import {clearHistory,getHistory,MAX_RUNS,recordRun} from "../src/history";
+import {clearHistory,getHistory,MAX_RUNS,oftenMissed,quizKeys,quizLabel,recordRun,runsFor,summary,type QuizRun} from "../src/history";
 import {DEFAULT_CFG,type QuizResult} from "../src/quiz";
 
 beforeEach(()=>{localStorage.clear();clearHistory()});
@@ -47,5 +47,27 @@ describe("quiz history",()=>{
     for(let i=0;i<MAX_RUNS+5;i++)recordRun(quiz(1,1,1),i);
     expect(getHistory()).toHaveLength(MAX_RUNS);
     expect(getHistory()[0].at).toBe(MAX_RUNS+4);
+  });
+});
+
+describe("history summaries",()=>{
+  const run=(o:Partial<QuizRun>):QuizRun=>({at:0,cn:"Europe",kind:"capital",n:5,ok:3,sec:60,reason:"done",hard:false,missed:[],...o});
+
+  it("lists each quiz once, most recent first, and charts one quiz oldest first",()=>{
+    const list=[run({at:3,ok:5}),run({at:2,cn:"Asia"}),run({at:1,ok:1})];
+    expect(quizKeys(list)).toEqual([["Europe|capital|5|0","Europe · Name the capital (5)"],["Asia|capital|5|0","Asia · Name the capital (5)"]]);
+    expect(runsFor(list,"Europe|capital|5|0").map(r=>r.at)).toEqual([1,3]);
+    expect(quizLabel(run({kind:"find",hard:true}))).toBe("Europe · Find the country (5) · Hard");
+  });
+
+  it("averages and finds the best score",()=>{
+    expect(summary([])).toEqual({played:0,avg:0,best:0});
+    expect(summary([run({ok:5}),run({ok:0})])).toEqual({played:2,avg:50,best:100});
+  });
+
+  it("ranks the most missed countries, the most recent miss first on a tie",()=>{
+    const list=[run({missed:["Chad","Peru"]}),run({missed:["Peru","Laos"]}),run({missed:["Laos"]})];
+    expect(oftenMissed(list)).toEqual([{k:"Peru",count:2},{k:"Laos",count:2},{k:"Chad",count:1}]);
+    expect(oftenMissed(list,1)).toHaveLength(1);
   });
 });
