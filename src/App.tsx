@@ -16,6 +16,9 @@ import {FindQuiz} from "./components/FindQuiz";
 import {CapitalQuiz} from "./components/CapitalQuiz";
 import {QuizResults} from "./components/QuizResults";
 import {recordRun,type Comparison} from "./history";
+import {DailyGame} from "./components/DailyGame";
+import {DailyResults} from "./components/DailyResults";
+import {dayNumber,type DailyRecord} from "./daily";
 import {InfoIcon,Seg} from "./components/ui";
 import {Toaster} from "./components/ui/sonner";
 
@@ -25,7 +28,19 @@ type Overlay=
   |null
   |{t:"drill";cn:Scope}
   |{t:"find"|"capital"|"flag";cn:Scope;cfg:QuizCfg;items:Country[];run:number}
-  |{t:"results";cn:Scope;result:QuizResult;cmp:Comparison};
+  |{t:"results";cn:Scope;result:QuizResult;cmp:Comparison}
+  |{t:"daily";day:number}
+  |{t:"dailyResults";day:number;rec:DailyRecord};
+
+/** dev only, until the Daily button lands: ?daily opens today's puzzle, ?daily&dailyDate=2026-12-14 another day's */
+function devDailyDay():number|null{
+  if(!import.meta.env.DEV)return null;
+  const q=new URLSearchParams(location.search);
+  if(!q.has("daily"))return null;
+  const d=q.get("dailyDate");
+  const m=d&&/^(\d{4})-(\d{2})-(\d{2})$/.exec(d);
+  return dayNumber(m?new Date(+m[1],+m[2]-1,+m[3]):new Date());
+}
 
 /** phones held sideways: the screen is short, so the buttons fade away and the map gets all of it */
 function useMedia(q:string){
@@ -46,7 +61,7 @@ export default function App(){
   const [dockOpen,setDockOpen]=useState(false);
   const [dockH,setDockH]=useState(90);
   const [highlight,setHighlight]=useState<ContinentName|null>(null);
-  const [overlay,setOverlay]=useState<Overlay>(null);
+  const [overlay,setOverlay]=useState<Overlay>(()=>{const day=devDailyDay();return day?{t:"daily",day}:null});
   const [touched,setTouched]=useState(false);
   const [country,setCountry]=useState<string|null>(null);
   const [idle,setIdle]=useState(false);
@@ -213,6 +228,13 @@ export default function App(){
           showMap={prefs.quizMap} onShowMap={v=>setPrefs({...prefs,quizMap:v})}
           onFinish={result=>setOverlay({t:"results",cn:overlay.cn,result,cmp:recordRun(result)})}
           onExit={()=>toDrill(overlay.cn)}/>
+      )}
+      {overlay?.t==="daily"&&(
+        <DailyGame key={overlay.day} day={overlay.day} onExit={()=>setOverlay(null)}
+          onDone={rec=>setOverlay({t:"dailyResults",day:overlay.day,rec})}/>
+      )}
+      {overlay?.t==="dailyResults"&&(
+        <DailyResults day={overlay.day} rec={overlay.rec} onClose={()=>setOverlay(null)}/>
       )}
       {overlay?.t==="results"&&(
         <QuizResults result={overlay.result} cmp={overlay.cmp}

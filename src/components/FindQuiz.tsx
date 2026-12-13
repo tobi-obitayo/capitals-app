@@ -1,12 +1,29 @@
 import {useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState} from "react";
-import type {Country,Scope} from "../data";
+import {geoPath} from "d3";
+import NumberFlow from "@number-flow/react";
+import {CONT_NAMES,dataByName,type ContinentName,type Country,type Scope} from "../data";
+import {MAX_POINTS,nearestPoint,points,type DailyRound} from "../daily";
+import {record} from "../progress";
 import type {World} from "../geo";
-import {buildScene,currentMagnifier,drawFind,hitTest,insetAt,MAX_ZOOM,pickMagnifier,setMagnifier,zoomView,type Scene,type View} from "../map/find";
+import {buildScene,currentMagnifier,drawFind,hitTest,insetAt,MAX_ZOOM,panelProjection,pickMagnifier,setMagnifier,zoomView,type Scene,type View} from "../map/find";
 import {Gestures,type Camera} from "../map/gesture";
 import {useQuizClock,type QuizCfg,type QuizClock,type QuizResult,type Status} from "../quiz";
 import {shuffle,TAP_SLOP} from "../util";
 import {useWorld50} from "./DrillMap";
 import {ClockPill} from "./ui";
+import {Button} from "./ui/button";
+
+/**
+ * Daily Capitals: rounds in the given order, the capital is shown, one tap per round scored by distance,
+ * then the answer is revealed on the map until the player moves on.
+ */
+export interface DailyMode{
+  /** the small line above the capital for round i ("Round 2 of 5", "Bonus") */
+  kicker:(i:number)=>string;
+  /** rounds that add to the score (the bonus round doesn't) */
+  scored:(i:number)=>boolean;
+  onRound:(i:number,r:DailyRound)=>void;
+}
 
 interface Props{
   cn:Scope;
@@ -14,6 +31,22 @@ interface Props{
   items:Country[];
   onFinish:(r:QuizResult)=>void;
   onExit:()=>void;
+  daily?:DailyMode;
+}
+
+/** what a daily round's reveal shows: the answer, where the player tapped and the nearest point of the answer */
+interface Reveal{k:string;tap:[number,number]|null;at:[number,number]|null;km:number;pts:number;tapped:string|null;passed:boolean}
+/** room the reveal card takes at the bottom, kept clear when framing the answer */
+const REVEAL_H=190;
+/** height kept for the daily continent bar */
+const DAILY_BAR_H=110;   // two rows on phones
+const CONT_SHORT:Record<ContinentName,string>={Africa:"Africa",Europe:"Europe",Asia:"Asia","North America":"N. America","South America":"S. America",Oceania:"Oceania"};
+
+/** counts up from 0 to `value` once shown */
+function CountUp({value}:{value:number}){
+  const [v,setV]=useState(0);
+  useEffect(()=>{const id=requestAnimationFrame(()=>setV(value));return()=>cancelAnimationFrame(id)},[value]);
+  return <NumberFlow value={v} format={{useGrouping:true}}/>;
 }
 
 const FLASH_MS=800;
@@ -25,9 +58,15 @@ const NAME_WRAP_PX=20;
 const RESET_BTN=44;
 
 /** Full-screen "tap the country" quiz on a pan/zoom map. */
-export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
+export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   const world=useWorld50();
-  const [order]=useState(()=>shuffle(items));
+  const [order]=useState(()=>daily?[...items]:shuffle(items));
+  /** the map on screen: the quiz's scope, or in the daily the world first and then the continent the player picked */
+  const [mapCn,setMapCn]=useState<Scope>(cn);
+  /** daily: the "pick a continent" hint goes once the player has picked one */
+  const [picked,setPicked]=useState(false);
+  /** daily: an answer to frame once the next map has been laid out */
+  const pendingFrame=useRef<{k:string;tap:[number,number]|null}|null>(null);
   const [,force]=useReducer((n:number)=>n+1,0);
   const idx=useRef(0);
   const status=useRef<Record<string,Status>>({});
@@ -36,6 +75,11 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
   const finished=useRef(false);
   const [toast,setToast]=useState<string|null>(null);
   const toastTimer=useRef<number>(0);
+  /* daily mode */
+  const [reveal,setRevealState]=useState<Reveal|null>(null);
+  const revealRef=useRef<Reveal|null>(null);
+  const setReveal=(r:Reveal|null)=>{revealRef.current=r;setRevealState(r);dirty.current=true};
+  const [score,setScore]=useState(0);
 
   const canvasRef=useRef<HTMLCanvasElement>(null);
   const hudRef=useRef<HTMLDivElement>(null);
@@ -107,6 +151,81 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
   };
   const guessRef=useRef(guess);guessRef.current=guess;
 
+  /* ---------- daily mode: one tap, scored by distance, then the answer is shown ---------- */
+  /** screen point to [lon, lat] (insets and the magnifier included) */
+  const toLonLat=(x:number,y:number):[number,number]|null=>{
+    const sc=scene.current;if(!sc)return null;
+    const ins=insetAt(sc,x,y);
+    const ll=ins
+      ?ins.P.invert?.([x-(ins.shift?.[0]??0),y-(ins.shift?.[1]??0)])
+      :panelProjection(sc.panels[0],view.current).invert?.([x,y]);
+    return ll&&Number.isFinite(ll[0])&&Number.isFinite(ll[1])?[ll[0],ll[1]]:null;
+  };
+  const shapeOf=(k:string)=>worldRef.current?.shapes.find(s=>s.n===k)??null;
+  /** zoom so the answer (and the tap, if any) fit above the reveal card */
+  const frame=(name:string,tap:[number,number]|null)=>{
+    const sc=scene.current,shape=shapeOf(name);if(!sc||!shape)return;
+    const P0=panelProjection(sc.panels[0],{k:1,tx:0,ty:0});
+    let [[x0,y0],[x1,y1]]=geoPath(P0).bounds(shape.feat as any);
+    const p=tap&&P0(tap);
+    if(p){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1])}
+    if(![x0,y0,x1,y1].every(Number.isFinite))return;
+    const {W,H}=size.current,top=topInset.current,pad=40,h=H-top-REVEAL_H;
+    const k=Math.max(1,Math.min(6,(W-2*pad)/Math.max(x1-x0,30),(h-2*pad)/Math.max(y1-y0,30)));
+    gest.current.stop();
+    view.current={k,tx:W/2-k*(x0+x1)/2,ty:top+h/2-k*(y0+y1)/2};
+    dirty.current=true;syncZoomed();
+  };
+  const settle=(t:Country,r:Reveal)=>{
+    if(!daily)return;
+    status.current[t.k]="ok";          // the answer lights up while it's shown
+    if(daily.scored(idx.current))setScore(s=>s+r.pts);
+    record(t.k,r.pts>=MAX_POINTS,"capitals");
+    daily.onRound(idx.current,{k:t.k,tapped:r.tap,km:Math.round(r.km),pts:r.pts});
+    setReveal(r);
+    if(r.pts>=MAX_POINTS)return;
+    // the answer is on another continent (or the player passed from the world map): show both on the world map
+    if(mapCn!==t.cn&&mapCn!=="World"){pendingFrame.current={k:t.k,tap:r.tap};gest.current.stop();view.current={k:1,tx:0,ty:0};setMapCn("World")}
+    else frame(t.k,r.tap);
+  };
+  /** daily: open a continent's map (or go back to the world) */
+  const goTo=(c:Scope)=>{
+    setPicked(true);
+    if(revealRef.current||c===mapCn)return;
+    resetView();setMapCn(c);
+  };
+  const dailyTap=(name:string|null,x:number,y:number)=>{
+    if(!target||finished.current||revealRef.current)return;
+    const tap=toLonLat(x,y);
+    const shape=shapeOf(target.k);
+    const near=name===target.k||!tap||!shape?{km:0,at:null}:nearestPoint(tap,shape);
+    // a tap inside the answer counts even where this map doesn't name it (a transcontinental country seen from the other side)
+    const inside=name===target.k||(!!tap&&!!shape&&near.at===null);
+    const {km,at}=near;
+    if(name&&!inside)flash.current={name,t0:performance.now()};
+    settle(target,{k:target.k,tap,at,km,pts:inside||tap?points(km,inside):0,tapped:name,passed:false});
+  };
+  const pass=()=>{
+    if(!target||finished.current||revealRef.current)return;
+    settle(target,{k:target.k,tap:null,at:null,km:0,pts:0,tapped:null,passed:true});
+  };
+  const nextRound=()=>{
+    const r=revealRef.current;if(!r)return;
+    status.current[r.k]=r.pts>=MAX_POINTS?"ok":"bad";
+    setReveal(null);resetView();setMapCn("World");advance();
+  };
+  /** a tap on the map: a daily round takes any point (ocean included); the find quiz needs a country */
+  const tapRef=useRef<(name:string|null,x:number,y:number)=>void>(()=>{});
+  tapRef.current=(name,x,y)=>{
+    if(!daily){if(name)guess(name);return}
+    if(mapCn!=="World"){dailyTap(name,x,y);return}
+    // daily, world map: the first tap only picks the continent
+    if(revealRef.current)return;
+    setPicked(true);
+    const c=name?dataByName[name]?.cn:null;
+    if(c)goTo(c);else say("Tap a continent first");
+  };
+
   /* ---------- projection with pan/zoom ---------- */
   const scene=useRef<Scene|null>(null);
   const layout=()=>{
@@ -115,8 +234,12 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
       // phones: keep the magnifier out from under the floating "reset view" button
       // desktop world map: the zoom buttons (bottom left) stay clear of it
       const reserved=W<=700?[{x:W-RESET_BTN-16,y:topInset.current,w:RESET_BTN+16,h:RESET_BTN+16}]
-        :cn==="World"?[{x:0,y:H-176,w:76,h:176}]:undefined;
-      scene.current=buildScene(worldRef.current,cn,W,H,{top:topInset.current,reserved,cover:true});
+        :mapCn==="World"?[{x:0,y:H-176,w:76,h:176}]:[];
+      // daily: the continent bar runs along the bottom
+      if(daily)reserved.push({x:0,y:H-DAILY_BAR_H,w:W,h:DAILY_BAR_H});
+      scene.current=buildScene(worldRef.current,mapCn,W,H,{top:topInset.current,reserved,cover:true});
+      const pf=pendingFrame.current;
+      if(pf){pendingFrame.current=null;frame(pf.k,pf.tap)}
     }
     dirty.current=true;
   };
@@ -152,7 +275,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
     measure();
     return()=>ro.disconnect();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[cn,cfg.hard,answered]);
+  },[mapCn,cfg.hard,answered]);
 
   /* long names shrink to stay on one line (down to NAME_MIN_PX); beyond that they wrap at NAME_WRAP_PX */
   useLayoutEffect(()=>{
@@ -204,6 +327,31 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
       ctx.setTransform(dpr,0,0,dpr,0,0);
       const f=flash.current,fa=f?1-(performance.now()-f.t0)/FLASH_MS:0;
       drawFind(ctx,wd,sc,view.current,status.current,f&&fa>0?{name:f.name,alpha:fa}:null);
+      // daily reveal: a pin where the player tapped and a dashed line to the nearest edge of the answer
+      const rv=revealRef.current;
+      if(rv){
+        ctx.setTransform(dpr,0,0,dpr,0,0);
+        const P=panelProjection(sc.panels[0],view.current);
+        // a speck of an answer (Nauru, Tuvalu…) can't be seen even zoomed in: ring it
+        const shape=wd.shapes.find(s=>s.n===rv.k);
+        const [[bx0,by0],[bx1,by1]]=shape?geoPath(P).bounds(shape.feat as any):[[NaN,NaN],[NaN,NaN]];
+        if(Number.isFinite(bx0)&&Math.max(bx1-bx0,by1-by0)<14){
+          ctx.beginPath();ctx.arc((bx0+bx1)/2,(by0+by1)/2,13,0,Math.PI*2);
+          ctx.lineWidth=3;ctx.strokeStyle="#15803D";ctx.stroke();
+        }
+      }
+      if(rv?.tap&&rv.pts<MAX_POINTS){   // a miss: where the tap landed (a hit is already green)
+        const P=panelProjection(sc.panels[0],view.current);
+        const a=P(rv.tap),b=rv.at?P(rv.at):null;
+        if(a&&b){
+          ctx.save();ctx.setLineDash([6,5]);ctx.lineWidth=2;ctx.strokeStyle="#003057";
+          ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.restore();
+        }
+        if(a){
+          ctx.beginPath();ctx.arc(a[0],a[1],7,0,Math.PI*2);
+          ctx.fillStyle="#DC2626";ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle="#fff";ctx.stroke();
+        }
+      }
     };
     const hit=(wd:World,x:number,y:number):string|null=>{
       const sc=scene.current;
@@ -270,7 +418,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
         g.dragEnd(performance.now(),!reduced);
         drag=null;canvas.classList.remove("panning");
         const wd=peek.current;
-        if(click&&wd){const [x,y]=pos(e);const n=hit(wd,x,y);if(n)guessRef.current(n)}
+        if(click&&wd){const [x,y]=pos(e);tapRef.current(hit(wd,x,y),x,y)}
       }
     };
     const cancel=(e:PointerEvent)=>{
@@ -316,7 +464,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
       canvas.removeEventListener("wheel",wheel);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[cn]);
+  },[mapCn]);
   const worldRef=useRef<World|null>(null);
   worldRef.current=world;
   useEffect(()=>{layout()},[world]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -325,7 +473,9 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
       if(e.metaKey||e.ctrlKey||e.altKey)return;
-      if(e.key==="s"||e.key==="S")skip();
+      if(e.key==="s"||e.key==="S"){if(daily)pass();else skip()}
+      else if(daily&&/^[1-6]$/.test(e.key))goTo(CONT_NAMES[+e.key-1]);
+      else if(daily&&(e.key==="0"||e.key==="w"||e.key==="W"))goTo("World");
       else if(e.key==="+"||e.key==="=")zoomBy(1.5);
       else if(e.key==="-"||e.key==="_")zoomBy(1/1.5);
     };
@@ -336,32 +486,78 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit}:Props){
 
   const total=order.length;
   const progressLabel=useMemo(()=>`${Math.min(answered+1,total)} / ${total}`,[answered,total]);
+  const roundLabel=`${Math.min(idx.current+1,total)} / ${total}`;
+  const last=idx.current+1>=total;
 
   return(
     <div className="quiz-screen" ref={screenRef}>
-      <canvas ref={canvasRef} className="qcanvas" aria-label={`Map of ${cn}. Tap the country you are asked to find.`}/>
+      <canvas ref={canvasRef} className="qcanvas"
+        aria-label={daily
+          ?mapCn==="World"?"World map. Tap the continent this city is in, or pick one below.":`Map of ${mapCn}. Tap the country this city is the capital of.`
+          :`Map of ${cn}. Tap the country you are asked to find.`}/>
 
       <div className="qhud" ref={hudRef} role="region" aria-label="Quiz status">
         <div className="qh-prompt" ref={promptRef}>
-          <span className="qh-kicker">Find</span>
-          <span className="qh-target" ref={nameRef} aria-live="polite">{target?.k??"…"}</span>
+          <span className="qh-kicker">{daily?daily.kicker(idx.current):"Find"}</span>
+          <span className="qh-target" ref={nameRef} aria-live="polite">{(daily?target?.c:target?.k)??"…"}</span>
         </div>
         <div className="qh-meta">
-          <b>{progressLabel}</b>
-          <span className="qh-ok">{okCount} correct</span>
-          {cfg.hard&&<span className="badge">Hard</span>}
+          <b>{daily?roundLabel:progressLabel}</b>
+          {daily
+            ?<span className="qh-pts"><NumberFlow value={score} format={{useGrouping:true}}/> pts</span>
+            :<span className="qh-ok">{okCount} correct</span>}
+          {cfg.hard&&!daily&&<span className="badge">Hard</span>}
         </div>
         <ClockPill clock={clock} timerConfigured={cfg.timerOn}/>
         <button className="icon-btn qh-close" aria-label="Exit quiz without results" title="Exit quiz" onClick={onExit}>✕</button>
         <div className="qh-actions">
-          <button className="btn small ghost" onClick={skip} title="Skip this country (counts as missed)">Skip<span className="kbd-only"><kbd>S</kbd></span></button>
-          <button className="btn small danger" onClick={()=>finishRef.current("giveup")}>Give up</button>
+          {daily
+            ?<button className="btn small ghost" onClick={pass} disabled={!!reveal} title="Show the answer (0 points)">Pass<span className="kbd-only"><kbd>S</kbd></span></button>
+            :<>
+              <button className="btn small ghost" onClick={skip} title="Skip this country (counts as missed)">Skip<span className="kbd-only"><kbd>S</kbd></span></button>
+              <button className="btn small danger" onClick={()=>finishRef.current("giveup")}>Give up</button>
+            </>}
         </div>
       </div>
 
       {toast&&<div className="qtoast" style={{top:toastTop}} role="status">{toast}</div>}
 
       {!world&&<div className="qloading">Loading map…</div>}
+
+      {daily&&!reveal&&(
+        <nav aria-label="Continents" className="absolute inset-x-0 bottom-[max(10px,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-2 px-3">
+          {/* the hint sits above the bar, which is anchored to the bottom, so dropping it moves nothing */}
+          {!picked&&<span className="rounded-[10px] border border-border bg-background/95 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm">Pick a continent, then tap the country</span>}
+          {/* the app's segmented control, laid out on a fixed grid so the buttons never move */}
+          <div className="seg grid w-full max-w-[380px] grid-cols-4 shadow-sm sm:max-w-[680px] sm:grid-cols-7">
+            {(["World",...CONT_NAMES] as Scope[]).map(c=>(
+              <button key={c} type="button" aria-pressed={mapCn===c} onClick={()=>goTo(c)}
+                className="!px-1 whitespace-nowrap">
+                {c==="World"?"World":CONT_SHORT[c]}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
+
+      {daily&&reveal&&target&&(
+        <div role="status" className="absolute inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-20 mx-auto max-w-md rounded-2xl border border-border bg-background p-4 shadow-lg">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs text-muted-foreground">{target.c} is the capital of</div>
+              <div className="truncate text-xl font-bold text-primary">{target.k}</div>
+              <div className="mt-0.5 text-xs text-muted-foreground">
+                {reveal.passed?"Passed":reveal.pts>=MAX_POINTS?"Right on it":`${Math.round(reveal.km).toLocaleString("en-US")} km off`}
+                {reveal.tapped&&reveal.tapped!==target.k?` · you tapped ${reveal.tapped}`:""}
+              </div>
+            </div>
+            <div className={"shrink-0 text-2xl font-bold tabular-nums "+(reveal.pts>=MAX_POINTS?"text-[var(--ok)]":reveal.pts>=500?"text-primary":"text-[var(--bad)]")}>
+              +<CountUp value={reveal.pts}/>
+            </div>
+          </div>
+          <Button type="button" className="mt-3 h-11 w-full text-base" autoFocus onClick={nextRound}>{last?"See results":"Next"}</Button>
+        </div>
+      )}
 
       <div className="zoom-tools">
         <button className="icon-btn" aria-label="Zoom in" onClick={()=>zoomBy(1.5)}>+</button>

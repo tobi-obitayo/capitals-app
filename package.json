@@ -16,6 +16,7 @@
     "mwg:audit": "node scripts/mwg-audit.mjs"
   },
   "dependencies": {
+    "@number-flow/react": "^0.6.2",
     "@tailwindcss/vite": "^4.3.5",
     "@vercel/analytics": "^2.0.1",
     "class-variance-authority": "^0.7.1",

@@ -138,13 +138,15 @@ function eachVertex(g:Geometry,f:(p:Position)=>void){
     case "GeometryCollection":g.geometries.forEach(c=>eachVertex(c,f));break;
   }
 }
-/** great-circle km from a [lon, lat] point to the nearest vertex of the country's outline (0 inside it) */
-export function kmToCountry(lonLat:[number,number],shape:Pick<Shape,"feat">):number{
-  if(geoContains(shape.feat as any,lonLat))return 0;
-  let best=Infinity;
-  eachVertex(shape.feat.geometry,p=>{const d=geoDistance(lonLat,p as [number,number]);if(d<best)best=d});
-  return best*EARTH_KM;
+/** the nearest vertex of the country's outline to a [lon, lat] point and the great-circle km to it (0, and no point, inside it) */
+export function nearestPoint(lonLat:[number,number],shape:Pick<Shape,"feat">):{km:number;at:[number,number]|null}{
+  if(geoContains(shape.feat as any,lonLat))return{km:0,at:null};
+  let best=Infinity,at:[number,number]|null=null;
+  eachVertex(shape.feat.geometry,p=>{const d=geoDistance(lonLat,p as [number,number]);if(d<best){best=d;at=[p[0],p[1]]}});
+  return{km:best*EARTH_KM,at};
 }
+/** great-circle km from a [lon, lat] point to the nearest vertex of the country's outline (0 inside it) */
+export const kmToCountry=(lonLat:[number,number],shape:Pick<Shape,"feat">):number=>nearestPoint(lonLat,shape).km;
 
 /* ---------- the store (capitals.daily.v1) ---------- */
 
