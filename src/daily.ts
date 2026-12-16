@@ -2,7 +2,6 @@ import {useSyncExternalStore} from "react";
 import {geoContains,geoDistance} from "d3";
 import type {Geometry,Position} from "geojson";
 import type {Shape} from "./geo";
-import {getHistory,type QuizRun} from "./history";
 import {THEMES,THEME_NAMES,TIERS,TIER_OF,type DailyTier,type ThemeName} from "./dailyTiers";
 
 /**
@@ -109,20 +108,6 @@ export function puzzleFor(day:number):Puzzle{
   })};
 }
 
-/**
- * The personal bonus round: the capital you most recently got wrong (capital and map quizzes, not flags)
- * that isn't already in today's five, or null.
- */
-export function bonusFor(day:number,history:readonly QuizRun[]=getHistory()):string|null{
-  const today=new Set(puzzleFor(day).rounds.map(r=>r.k));
-  for(const run of history){
-    if(run.kind==="flag")continue;
-    const k=run.missed.find(k=>!today.has(k));
-    if(k)return k;
-  }
-  return null;
-}
-
 /* ---------- scoring ---------- */
 
 /** 1000 inside the country, otherwise 900·e^(−km/1000), rounded */
@@ -159,9 +144,7 @@ export interface DailyRound{
 }
 export interface DailyRecord{
   rounds:DailyRound[];
-  /** the unscored bonus round, if there was one */
-  bonus?:DailyRound;
-  /** sum of the five rounds' points (the bonus never counts) */
+  /** sum of the five rounds' points */
   total:number;
   /** seconds taken */
   sec:number;
@@ -180,17 +163,28 @@ const validRecord=(r:unknown):r is DailyRecord=>{
   return !!x&&typeof x==="object"&&Array.isArray(x.rounds)&&x.rounds.every(validRound)
     &&typeof x.total==="number"&&typeof x.sec==="number"&&typeof x.at==="number";
 };
+/** results saved before the bonus round was dropped carry it as `bonus`: those days lose it on load */
+let hadBonus=false;
+const withoutBonus=(r:DailyRecord):DailyRecord=>{
+  if(!("bonus" in r))return r;
+  hadBonus=true;
+  const {bonus:_,...rest}=r as DailyRecord&{bonus?:unknown};
+  return rest;
+};
 const load=():DailyStore=>{
   try{
     const raw=JSON.parse(localStorage.getItem(KEY)||"{}");
     if(!raw||typeof raw!=="object"||Array.isArray(raw))return{};
-    return Object.fromEntries(Object.entries(raw as Record<string,unknown>).filter(([d,r])=>Number.isInteger(Number(d))&&validRecord(r))) as DailyStore;
+    return Object.fromEntries(Object.entries(raw as Record<string,unknown>)
+      .filter(([d,r])=>Number.isInteger(Number(d))&&validRecord(r))
+      .map(([d,r])=>[d,withoutBonus(r as DailyRecord)])) as DailyStore;
   }catch{return{}}
 };
 let store:DailyStore=load();
 
 const listeners=new Set<()=>void>();
 const persist=()=>{try{localStorage.setItem(KEY,JSON.stringify(store))}catch{/* ignore */}};
+if(hadBonus)persist();   // write the cleaned results back, so the bonus rounds are gone from storage too
 const emit=()=>listeners.forEach(l=>l());
 
 /** save (or replace) the result for puzzle `day` */
@@ -223,13 +217,14 @@ export function streak(today:number,played:DailyStore=store):number{
 export const roundEmoji=(r:Pick<DailyRound,"pts">)=>r.pts>=MAX_POINTS?"🟩":r.pts>=500?"🟨":"🟥";
 
 const fmt=(n:number)=>n.toLocaleString("en-US");
-export const SHARE_URL="learncapitals.vercel.app";
+/** with the scheme, so messaging apps turn it into a tappable link */
+export const SHARE_URL="https://learncapitals.vercel.app";
 
 /**
  * Daily Capitals #12 · 3,840 / 5,000 · Islands
  * 🟩🟩🟨🟩🟥
  * 🔥 5 day streak
- * learncapitals.vercel.app
+ * https://learncapitals.vercel.app
  */
 export function shareText(day:number,rec:DailyRecord,days:number=streak(day)):string{
   const theme=puzzleFor(day).theme;
@@ -249,7 +244,7 @@ export function shareText(day:number,rec:DailyRecord,days:number=streak(day)):st
  */
 export interface DailyRun{
   day:number;
-  /** the countries in play order, fixed when the run starts (the bonus depends on history, which can change) */
+  /** the countries in play order, fixed when the run starts */
   keys:string[];
   rounds:DailyRound[];
   /** seconds played before the current sitting */

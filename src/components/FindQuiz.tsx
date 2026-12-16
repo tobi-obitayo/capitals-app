@@ -20,7 +20,7 @@ import {Button} from "./ui/button";
 export interface DailyMode{
   /** the small line above the capital for round i ("Round 2 of 5", "Bonus") */
   kicker:(i:number)=>string;
-  /** rounds that add to the score (the bonus round doesn't) */
+  /** rounds that add to the score */
   scored:(i:number)=>boolean;
   onRound:(i:number,r:DailyRound)=>void;
   /** rounds already played in an earlier sitting: the quiz resumes after them */

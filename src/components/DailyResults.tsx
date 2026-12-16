@@ -52,8 +52,7 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
   const countdown=useNextIn(day);
   const nextIn=day===dayNumber()?countdown:null;
   const [hover,setHover]=useState<string|null>(null);
-  const all=[...rec.rounds,...(rec.bonus?[rec.bonus]:[])];
-  const byK=new Map(all.map(r=>[r.k,r]));
+  const byK=new Map(rec.rounds.map(r=>[r.k,r]));
   const fill=(n:string)=>{const r=byK.get(n);return r?fillOf(r):"#FFFFFF"};
   const dateLabel=dateOf(day).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
 
@@ -88,7 +87,7 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
             <span><i className="sw" style={{background:OK_FILL}}/>Right on it</span>
             <span><i className="sw" style={{background:MID_FILL}}/>Close</span>
             <span><i className="sw" style={{background:BAD_FILL}}/>Far</span>
-            {all.some(r=>r.tapped===null)&&<span><i className="sw" style={{background:PASS_FILL}}/>Passed</span>}
+            {rec.rounds.some(r=>r.tapped===null)&&<span><i className="sw" style={{background:PASS_FILL}}/>Passed</span>}
           </div>
         </DrillMap>
       )}>
@@ -108,12 +107,6 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
 
         <div className="reslist">
           <ul>{rec.rounds.map(row)}</ul>
-          {rec.bonus&&(
-            <>
-              <h4>Bonus · one you missed before</h4>
-              <ul>{row(rec.bonus)}</ul>
-            </>
-          )}
         </div>
 
         <div className="res-actions">

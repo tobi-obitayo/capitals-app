@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
-import {beforeEach,describe,expect,it} from "vitest";
+import {beforeEach,describe,expect,it,vi} from "vitest";
 import type {Feature,Geometry} from "geojson";
 import topo from "world-atlas/countries-110m.json";
 import {DATA} from "../src/data";
 import {buildWorld} from "../src/geo";
-import type {QuizRun} from "../src/history";
 import {TIERS,TIER_OF,THEMES,THEME_NAMES} from "../src/dailyTiers";
 import {
-  bonusFor,clearDaily,dateOf,dayNumber,getDaily,isSunday,kmToCountry,mulberry32,points,puzzleFor,
+  clearDaily,dateOf,dayNumber,getDaily,isSunday,kmToCountry,mulberry32,points,puzzleFor,
   saveDaily,shareText,streak,type DailyRecord,type DailyStore,
 } from "../src/daily";
 
@@ -18,9 +17,6 @@ const rec=(pts:number[],over:Partial<DailyRecord>={}):DailyRecord=>({
   total:pts.reduce((a,b)=>a+b,0),sec:60,at:1,...over,
 });
 const played=(...days:number[]):DailyStore=>Object.fromEntries(days.map(d=>[d,rec([1000])]));
-const run=(missed:string[],over:Partial<QuizRun>={}):QuizRun=>({
-  at:1,cn:"World",kind:"find",n:10,ok:10-missed.length,sec:60,reason:"done",hard:false,missed,...over,
-});
 
 describe("tiers",()=>{
   it("puts every UN member in exactly one tier, and nothing else",()=>{
@@ -181,6 +177,16 @@ describe("store and streak",()=>{
     expect(JSON.parse(localStorage.getItem("capitals.daily.v1")!)["3"].rounds).toHaveLength(5);
   });
 
+  it("drops the old bonus round from results saved before it was removed",async()=>{
+    const old={...rec([1000,814,546,331,45]),bonus:{k:"Chad",tapped:[0,0],km:0,pts:1000}};
+    localStorage.setItem("capitals.daily.v1",JSON.stringify({3:old}));
+    vi.resetModules();
+    const fresh=await import("../src/daily");
+    expect(fresh.getDaily(3)).not.toHaveProperty("bonus");
+    expect(fresh.getDaily(3)?.total).toBe(2736);
+    expect(JSON.parse(localStorage.getItem("capitals.daily.v1")!)["3"]).not.toHaveProperty("bonus");
+  });
+
   it("counts consecutive days played",()=>{
     expect(streak(10,{})).toBe(0);
     expect(streak(10,played(8,9,10))).toBe(3);
@@ -193,25 +199,10 @@ describe("store and streak",()=>{
   });
 });
 
-describe("bonus round",()=>{
-  it("is the most recently missed capital not in today's five",()=>{
-    const today=puzzleFor(20).rounds.map(r=>r.k);
-    const notToday=Object.values(TIERS).flat().filter(k=>!today.includes(k));
-    expect(bonusFor(20,[run([today[0],notToday[0]]),run([notToday[1]])])).toBe(notToday[0]);
-    expect(bonusFor(20,[run([today[0]]),run([notToday[1]])])).toBe(notToday[1]);
-  });
-
-  it("skips flag quizzes, and is null with no misses",()=>{
-    expect(bonusFor(20,[])).toBeNull();
-    expect(bonusFor(20,[run([])])).toBeNull();
-    expect(bonusFor(20,[run(["Chad"],{kind:"flag"})])).toBeNull();
-  });
-});
-
 describe("shareText",()=>{
   it("formats a weekday result",()=>{
     expect(shareText(12,rec([1000,1000,640,1000,200]),5)).toBe(
-      "Daily Capitals #12 · 3,840 / 5,000\n🟩🟩🟨🟩🟥\n🔥 5 day streak\nlearncapitals.vercel.app",
+      "Daily Capitals #12 · 3,840 / 5,000\n🟩🟩🟨🟩🟥\n🔥 5 day streak\nhttps://learncapitals.vercel.app",
     );
   });
 
@@ -220,7 +211,7 @@ describe("shareText",()=>{
     const r=rec([1000,900,499,500,0]);
     saveDaily(8,r);
     expect(shareText(8,r)).toBe(
-      "Daily Capitals #8 · 2,899 / 5,000 · Landlocked\n🟩🟨🟥🟨🟥\n🔥 2 day streak\nlearncapitals.vercel.app",
+      "Daily Capitals #8 · 2,899 / 5,000 · Landlocked\n🟩🟨🟥🟨🟥\n🔥 2 day streak\nhttps://learncapitals.vercel.app",
     );
   });
 });
