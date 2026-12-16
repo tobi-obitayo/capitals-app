@@ -202,7 +202,7 @@ describe("store and streak",()=>{
 describe("shareText",()=>{
   it("formats a weekday result",()=>{
     expect(shareText(12,rec([1000,1000,640,1000,200]),5)).toBe(
-      "Daily Capitals #12 · 3,840 / 5,000\n🟩🟩🟨🟩🟥\n🔥 5 day streak\nhttps://learncapitals.vercel.app",
+      "Daily Capitals #12 · 3,840 / 5,000\n🟩🟩🟨🟩🟥\n🔥 5 day streak\nhttps://learncapitals.vercel.app/daily",
     );
   });
 
@@ -211,7 +211,7 @@ describe("shareText",()=>{
     const r=rec([1000,900,499,500,0]);
     saveDaily(8,r);
     expect(shareText(8,r)).toBe(
-      "Daily Capitals #8 · 2,899 / 5,000 · Landlocked\n🟩🟨🟥🟨🟥\n🔥 2 day streak\nhttps://learncapitals.vercel.app",
+      "Daily Capitals #8 · 2,899 / 5,000 · Landlocked\n🟩🟨🟥🟨🟥\n🔥 2 day streak\nhttps://learncapitals.vercel.app/daily",
     );
   });
 });

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "shots": "node scripts/shots.mjs",
+    "og": "node scripts/og.mjs",
     "dev:phone": "node scripts/dev-phone.mjs",
     "flags": "node scripts/flags.mjs",
     "perf": "node scripts/perf.mjs",

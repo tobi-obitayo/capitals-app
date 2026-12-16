@@ -112,6 +112,13 @@ export default function App(){
     const rec=getDaily(day);
     setOverlay(rec?{t:"dailyResults",day,rec}:day===dayNumber()?{t:"daily",day}:null);
   },[]);
+  /* the /daily share link (daily/index.html) opens today's puzzle, then the address goes back to the home page */
+  useEffect(()=>{
+    if(!/^\/daily\/?$/.test(location.pathname))return;
+    history.replaceState(history.state,"","/"+location.search+location.hash);
+    document.title="Learn Capitals — World Capitals on a Map";
+    openDaily();
+  },[openDaily]);
 
   /** back from a quiz to its continent; a practice mix under a still-locked World goes back to the map */
   const toDrill=(cn:Scope)=>setOverlay(cn===WORLD&&!worldUnlocked()?null:{t:"drill",cn});

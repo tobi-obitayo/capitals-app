@@ -217,14 +217,14 @@ export function streak(today:number,played:DailyStore=store):number{
 export const roundEmoji=(r:Pick<DailyRound,"pts">)=>r.pts>=MAX_POINTS?"🟩":r.pts>=500?"🟨":"🟥";
 
 const fmt=(n:number)=>n.toLocaleString("en-US");
-/** with the scheme, so messaging apps turn it into a tappable link */
-export const SHARE_URL="https://learncapitals.vercel.app";
+/** the Daily's own page (its link preview is the Daily card), with the scheme so messaging apps make it tappable */
+export const SHARE_URL="https://learncapitals.vercel.app/daily";
 
 /**
  * Daily Capitals #12 · 3,840 / 5,000 · Islands
  * 🟩🟩🟨🟩🟥
  * 🔥 5 day streak
- * https://learncapitals.vercel.app
+ * https://learncapitals.vercel.app/daily
  */
 export function shareText(day:number,rec:DailyRecord,days:number=streak(day)):string{
   const theme=puzzleFor(day).theme;
