@@ -14,11 +14,13 @@ export interface MiniOpts{
   emph?:string|null;
   /** areas insets must stay clear of (the legend) */
   reserved?:Rect[];
+  /** bottom strip kept clear when fitting the continent in the pane */
+  fitBottom?:number;
 }
 
 /** the map for the drill, quiz and results panes: the continent plus boxed insets for tiny islands */
-export function sceneFor(world:World,w:number,h:number,o:Pick<MiniOpts,"cn"|"reserved">):Scene{
-  return buildScene(world,o.cn,w,h,{reserved:o.reserved});
+export function sceneFor(world:World,w:number,h:number,o:Pick<MiniOpts,"cn"|"reserved"|"fitBottom">):Scene{
+  return buildScene(world,o.cn,w,h,{reserved:o.reserved,fitBottom:o.fitBottom});
 }
 
 /** draw one continent. Pure: only needs a 2D context. Returns the scene (for hit testing). */

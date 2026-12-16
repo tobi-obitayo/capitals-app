@@ -62,7 +62,7 @@ export function DrillMap({cn,fill,hl,emph=null,onHover,onTap,onPick,bottomPad=0,
       const bottom=Math.max(0,pad);
       if(lg)reserved.push({x:0,y:r.height-64-bottom,w:Math.min(r.width,400),h:64});
       if(bottom>0)reserved.push({x:0,y:r.height-bottom,w:r.width,h:bottom});
-      sceneRef.current={key,scene:sceneFor(wd,r.width,r.height,{cn:c,reserved})};
+      sceneRef.current={key,scene:sceneFor(wd,r.width,r.height,{cn:c,reserved,fitBottom:bottom})};
     }
     drawMini(ctx,r.width,r.height,wd,{cn:c,fill:f,hl:h,emph:e},sceneRef.current.scene);
   };

@@ -135,6 +135,8 @@ export interface SceneOpts{
   pad?:number;
   /** areas insets should stay out of (a legend, for example) */
   reserved?:Rect[];
+  /** bottom strip kept clear when fitting the main map (for mobile setup CTA overlays) */
+  fitBottom?:number;
   /** world map on a tall (portrait) pane: draw it up to 2.4x the pane's width (pan sideways) instead of a small strip */
   cover?:boolean;
 }
@@ -142,8 +144,10 @@ export interface SceneOpts{
 export function buildScene(world:World,cn:Scope,W:number,H:number,o:SceneOpts={}):Scene{
   const pad=o.pad??Math.max(24,Math.min(W,H)*.05);
   const top=o.top??0;
+  const fitBottom=Math.max(0,o.fitBottom??0);
   const y0=Math.max(pad,top);
-  const P=frameProjection(world,cn,pad,y0,W-pad,H-pad);
+  const y1=Math.max(y0+1,H-pad-fitBottom);
+  const P=frameProjection(world,cn,pad,y0,W-pad,y1);
   if(cn==="World"&&o.cover&&H>W*.9){
     // the fitted world is wide and short; on a tall pane grow it (up to 2.4x) around the pane's centre
     const used=P([0,84]),usedB=P([0,-58]);
