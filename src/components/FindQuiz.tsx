@@ -4,6 +4,7 @@ import NumberFlow from "@number-flow/react";
 import {CONT_NAMES,dataByName,type ContinentName,type Country,type Scope} from "../data";
 import {MAX_POINTS,nearestPoint,points,type DailyRound} from "../daily";
 import {record} from "../progress";
+import {useSettings} from "../sets";
 import type {World} from "../geo";
 import {buildScene,currentMagnifier,drawFind,hitTest,insetAt,MAX_ZOOM,panelProjection,pickMagnifier,setMagnifier,zoomView,type Scene,type View} from "../map/find";
 import {Gestures,type Camera} from "../map/gesture";
@@ -36,6 +37,9 @@ interface Props{
   daily?:DailyMode;
 }
 
+/** daily: where the player dropped their pin, waiting for Guess (lon, lat, and the country under it) */
+interface Pin{ll:[number,number];name:string|null}
+
 /** what a daily round's reveal shows: the answer, where the player tapped and the nearest point of the answer */
 interface Reveal{k:string;tap:[number,number]|null;at:[number,number]|null;km:number;pts:number;tapped:string|null;passed:boolean}
 /** room the reveal card takes at the bottom, kept clear when framing the answer */
@@ -65,8 +69,14 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   const [order]=useState(()=>daily?[...items]:shuffle(items));
   /** the map on screen: the quiz's scope, or in the daily the world first and then the continent the player picked */
   const [mapCn,setMapCn]=useState<Scope>(cn);
-  /** daily: the "pick a continent" hint goes once the player has picked one */
+  /** daily: the hint goes once the player has dropped a pin or picked a continent */
   const [picked,setPicked]=useState(false);
+  /** daily, from Settings: a tap on the world map opens that continent's map instead of dropping a pin */
+  const continentFirst=!!useSettings().dailyContinentFirst;
+  /** daily: the dropped pin, moved by tapping again, scored only on Guess */
+  const [pin,setPinState]=useState<Pin|null>(null);
+  const pinRef=useRef<Pin|null>(null);
+  const setPin=(p:Pin|null)=>{pinRef.current=p;setPinState(p);dirty.current=true};
   /** daily: an answer to frame once the next map has been laid out */
   const pendingFrame=useRef<{k:string;tap:[number,number]|null}|null>(null);
   const [,force]=useReducer((n:number)=>n+1,0);
@@ -184,6 +194,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
     if(daily.scored(idx.current))setScore(s=>s+r.pts);
     record(t.k,r.pts>=MAX_POINTS,"capitals");
     daily.onRound(idx.current,{k:t.k,tapped:r.tap,km:Math.round(r.km),pts:r.pts});
+    setPin(null);
     setReveal(r);
     if(r.pts>=MAX_POINTS)return;
     // the answer is on another continent (or the player passed from the world map): show both on the world map
@@ -196,9 +207,9 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
     if(revealRef.current||c===mapCn)return;
     resetView();setMapCn(c);
   };
-  const dailyTap=(name:string|null,x:number,y:number)=>{
+  /** daily: score a guess at `tap` (lon, lat), with `name` the country under it */
+  const dailyGuess=(name:string|null,tap:[number,number]|null)=>{
     if(!target||finished.current||revealRef.current)return;
-    const tap=toLonLat(x,y);
     const shape=shapeOf(target.k);
     const near=name===target.k||!tap||!shape?{km:0,at:null}:nearestPoint(tap,shape);
     // a tap inside the answer counts even where this map doesn't name it (a transcontinental country seen from the other side)
@@ -207,6 +218,8 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
     if(name&&!inside)flash.current={name,t0:performance.now()};
     settle(target,{k:target.k,tap,at,km,pts:inside||tap?points(km,inside):0,tapped:name,passed:false});
   };
+  /** daily: Guess, at the dropped pin */
+  const confirmPin=()=>{const p=pinRef.current;if(p)dailyGuess(p.name,p.ll)};
   const pass=()=>{
     if(!target||finished.current||revealRef.current)return;
     settle(target,{k:target.k,tap:null,at:null,km:0,pts:0,tapped:null,passed:true});
@@ -220,9 +233,15 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   const tapRef=useRef<(name:string|null,x:number,y:number)=>void>(()=>{});
   tapRef.current=(name,x,y)=>{
     if(!daily){if(name)guess(name);return}
-    if(mapCn!=="World"){dailyTap(name,x,y);return}
-    // daily, world map: the first tap only picks the continent
     if(revealRef.current)return;
+    if(!continentFirst){
+      // drop (or move) the pin; Guess scores it, so a stray tap costs nothing
+      const ll=toLonLat(x,y);
+      if(ll){setPicked(true);setPin({ll,name})}
+      return;
+    }
+    if(mapCn!=="World"){dailyGuess(name,toLonLat(x,y));return}
+    // continent first (from Settings), world map: the first tap only picks the continent
     setPicked(true);
     const c=name?dataByName[name]?.cn:null;
     if(c)goTo(c);else say("Tap a continent first");
@@ -331,6 +350,19 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
       drawFind(ctx,wd,sc,view.current,status.current,f&&fa>0?{name:f.name,alpha:fa}:null);
       // daily reveal: a pin where the player tapped and a dashed line to the nearest edge of the answer
       const rv=revealRef.current;
+      const pn=pinRef.current;
+      if(pn&&!rv){
+        const a=panelProjection(sc.panels[0],view.current)(pn.ll);
+        if(a){
+          // a map pin: a navy head on a short stem, its point on the spot
+          const [px,py]=a;
+          ctx.beginPath();ctx.moveTo(px,py);ctx.lineTo(px,py-14);
+          ctx.lineWidth=2.5;ctx.strokeStyle="#003057";ctx.stroke();
+          ctx.beginPath();ctx.arc(px,py-18,7,0,Math.PI*2);
+          ctx.fillStyle="#003057";ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle="#fff";ctx.stroke();
+          ctx.beginPath();ctx.arc(px,py,2.5,0,Math.PI*2);ctx.fillStyle="#003057";ctx.fill();
+        }
+      }
       if(rv){
         ctx.setTransform(dpr,0,0,dpr,0,0);
         const P=panelProjection(sc.panels[0],view.current);
@@ -476,6 +508,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
     const onKey=(e:KeyboardEvent)=>{
       if(e.metaKey||e.ctrlKey||e.altKey)return;
       if(e.key==="s"||e.key==="S"){if(daily)pass();else skip()}
+      else if(daily&&e.key==="Enter"&&pinRef.current&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();confirmPin()}
       else if(daily&&/^[1-6]$/.test(e.key))goTo(CONT_NAMES[+e.key-1]);
       else if(daily&&(e.key==="0"||e.key==="w"||e.key==="W"))goTo("World");
       else if(e.key==="+"||e.key==="=")zoomBy(1.5);
@@ -495,7 +528,9 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
     <div className="quiz-screen" ref={screenRef}>
       <canvas ref={canvasRef} className="qcanvas"
         aria-label={daily
-          ?mapCn==="World"?"World map. Tap the continent this city is in, or pick one below.":`Map of ${mapCn}. Tap the country this city is the capital of.`
+          ?continentFirst
+            ?mapCn==="World"?"World map. Tap the continent this city is in, or pick one below.":`Map of ${mapCn}. Tap the country this city is the capital of.`
+            :`Map of ${mapCn}. Tap to drop a pin on the country this city is the capital of, then press Guess.`
           :`Map of ${cn}. Tap the country you are asked to find.`}/>
 
       <div className="qhud" ref={hudRef} role="region" aria-label="Quiz status">
@@ -529,7 +564,13 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
       {daily&&!reveal&&(
         <nav aria-label="Continents" className="absolute inset-x-0 bottom-[max(10px,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-2 px-3">
           {/* the hint sits above the bar, which is anchored to the bottom, so dropping it moves nothing */}
-          {!picked&&<span className="rounded-[10px] border border-border bg-background/95 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm">Pick a continent, then tap the country</span>}
+          {pin
+            ?<Button type="button" className="h-11 w-full max-w-[380px] text-base shadow-sm" onClick={confirmPin}>
+              Guess<span className="kbd-only"><kbd>Enter</kbd></span>
+            </Button>
+            :!picked&&<span className="rounded-[10px] border border-border bg-background/95 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm">
+              {continentFirst?"Pick a continent, then tap the country":"Tap to drop a pin, then press Guess"}
+            </span>}
           {/* the app's segmented control, laid out on a fixed grid so the buttons never move */}
           <div className="seg grid w-full max-w-[380px] grid-cols-4 shadow-sm sm:max-w-[680px] sm:grid-cols-7">
             {(["World",...CONT_NAMES] as Scope[]).map(c=>(

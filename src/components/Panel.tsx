@@ -217,6 +217,15 @@ function SettingsBody({onReset}:{onReset:()=>void}){
         </InfoPopover>
       </div>
 
+      <div className="toggle-row p-toggle">
+        <Switch on={!!settings.dailyContinentFirst} onChange={v=>updateSettings({dailyContinentFirst:v})} label="Daily: continent first"/>
+        <span>Daily: continent first</span>
+        <InfoPopover label="About continent first">
+          <p>On, a tap on the Daily's world map opens that continent's map, and your next tap there is your guess.</p>
+          <p className="mt-2">Off, a tap drops a pin you can move, and Guess locks it in. The continent buttons still zoom in either way.</p>
+        </InfoPopover>
+      </div>
+
       <div className="p-sec kbd-only">
         <div className="lbl">Shortcuts
           <InfoPopover label="Map gestures">

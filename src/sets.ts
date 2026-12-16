@@ -7,7 +7,11 @@ import {ALL,ALL_CONT,CONT_NAMES,type ContinentName,type Country,type Scope} from
  *  - whether transcontinental countries (Russia, Turkey...) also appear in the neighbouring continent
  */
 export type CountrySet="un"|"obs"|"all";
-export interface Settings{set:CountrySet;cross:boolean}
+export interface Settings{
+  set:CountrySet;cross:boolean;
+  /** Daily Capitals: a tap on the world map opens that continent's map (the old two-tap flow) instead of dropping a pin */
+  dailyContinentFirst?:boolean;
+}
 
 export const SET_INFO:Record<CountrySet,{total:number;label:string;short:string}>={
   un:{total:193,label:"UN members",short:"193"},
@@ -35,7 +39,8 @@ const DEFAULT:Settings={set:"obs",cross:false};
 const load=():Settings=>{
   try{
     const raw=JSON.parse(localStorage.getItem(KEY)||"null");
-    if(raw&&(raw.set==="un"||raw.set==="obs"||raw.set==="all"))return{set:raw.set,cross:!!raw.cross};
+    if(raw&&(raw.set==="un"||raw.set==="obs"||raw.set==="all"))
+      return{set:raw.set,cross:!!raw.cross,...(raw.dailyContinentFirst===true?{dailyContinentFirst:true}:{})};
   }catch{/* ignore */}
   return DEFAULT;
 };
