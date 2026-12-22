@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from "react";
-import {dataByName,type Country} from "../data";
+import {nounOf,type Country} from "../data";
+import {itemByName} from "../sets";
 import {score,type ItemResult,type QuizResult} from "../quiz";
 import {BAD_FILL,OK_FILL} from "../map/mini";
 import {fmtTime} from "../util";
@@ -53,7 +54,7 @@ export function QuizResults({result,cmp,onRetry,onReview,onSetup,onClose}:Props)
     if(hover?.from==="map")rows.current.get(hover.k)?.scrollIntoView?.({block:"nearest",behavior:"smooth"});
   },[hover]);
   const [tab,setTab]=useState<"missed"|"got">("missed");
-  const kindName=result.cfg.kind==="find"?"Find the country":result.cfg.kind==="flag"?"Name the flag":"Name the capital";
+  const kindName=result.cfg.kind==="find"?`Find the ${nounOf(result.cn).one}`:result.cfg.kind==="flag"?"Name the flag":"Name the capital";
   const flags=result.cfg.kind==="flag";
 
   const select=(k:string,from:"list"|"map")=>{
@@ -61,7 +62,7 @@ export function QuizResults({result,cmp,onRetry,onReview,onSetup,onClose}:Props)
   };
 
   const row=(it:ItemResult)=>{
-    const c=dataByName[it.k];
+    const c=itemByName(result.cn,it.k)!;
     const good=it.status==="ok";
     return(
       <li key={it.k} className={(good?"ok":"bad")+(hover?.k===it.k?" hot":"")} tabIndex={0}
@@ -121,7 +122,7 @@ export function QuizResults({result,cmp,onRetry,onReview,onSetup,onClose}:Props)
 
         <div className="res-actions">
           {missed.length>0&&(
-            <button className="btn" autoFocus onClick={()=>onReview(missed.map(m=>dataByName[m.k]))}>Review missed ({missed.length})</button>
+            <button className="btn" autoFocus onClick={()=>onReview(missed.map(m=>itemByName(result.cn,m.k)!))}>Review missed ({missed.length})</button>
           )}
           <div className="res-row">
             <button className="btn ghost" autoFocus={missed.length===0} onClick={onRetry}>Try again</button>

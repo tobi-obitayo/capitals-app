@@ -1,6 +1,6 @@
 import {useSyncExternalStore} from "react";
 import {score,type QuizKind,type QuizResult} from "./quiz";
-import type {Scope} from "./data";
+import {US,type Scope} from "./data";
 import type {Topic} from "./progress";
 
 /**
@@ -22,6 +22,8 @@ export interface QuizRun{
   hard:boolean;
   /** countries answered wrong or not reached */
   missed:string[];
+  /** find-the-state only: what was shown */
+  prompt?:"capital"|"state";
 }
 
 const KEY="capitals.history.v1";
@@ -46,9 +48,9 @@ const emit=()=>listeners.forEach(l=>l());
 
 export const topicOf=(kind:QuizKind):Topic=>kind==="flag"?"flags":"capitals";
 
-/** runs are comparable when they are the same quiz: same place, kind, size and hard mode */
-const same=(a:Pick<QuizRun,"cn"|"kind"|"n"|"hard">,b:Pick<QuizRun,"cn"|"kind"|"n"|"hard">)=>
-  a.cn===b.cn&&a.kind===b.kind&&a.n===b.n&&a.hard===b.hard;
+/** runs are comparable when they are the same quiz: same place, kind, size, hard mode and (US) prompt */
+const same=(a:Pick<QuizRun,"cn"|"kind"|"n"|"hard"|"prompt">,b:Pick<QuizRun,"cn"|"kind"|"n"|"hard"|"prompt">)=>
+  a.cn===b.cn&&a.kind===b.kind&&a.n===b.n&&a.hard===b.hard&&a.prompt===b.prompt;
 
 /** better = more right, then faster */
 const better=(a:QuizRun,b:QuizRun)=>a.ok!==b.ok?a.ok>b.ok:a.sec<b.sec;
@@ -75,6 +77,7 @@ export function toRun(r:QuizResult,at=Date.now()):QuizRun{
     at,cn:r.cn,kind:r.cfg.kind,n:total,ok,sec:Math.round(r.elapsed*10)/10,reason:r.reason,
     hard:r.cfg.kind==="find"&&r.cfg.hard,
     missed:r.items.filter(i=>i.status!=="ok").map(i=>i.k),
+    ...(r.cn===US&&r.cfg.kind==="find"?{prompt:r.cfg.prompt??"capital"}:{}),
   };
 }
 

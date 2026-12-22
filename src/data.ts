@@ -2,9 +2,12 @@
 export const CONT_NAMES=["Africa","Europe","Asia","North America","South America","Oceania"] as const;
 export type ContinentName=typeof CONT_NAMES[number];
 
-/** a quiz can cover one continent or the whole world */
-export type Scope=ContinentName|"World";
+/** a quiz can cover one continent, the whole world, or the 50 US states (an extra, see states.ts) */
+export type Scope=ContinentName|"World"|"United States";
 export const WORLD="World" as const;
+export const US="United States" as const;
+/** what the items of a scope are called */
+export const nounOf=(scope:Scope)=>scope===US?{one:"state",many:"states",One:"State",Many:"States"}:{one:"country",many:"countries",One:"Country",Many:"Countries"};
 
 /** un: 193 UN members · obs: UN General Assembly observers · other: states with limited recognition */
 export type Tier="un"|"obs"|"other";
@@ -75,6 +78,8 @@ export const MINI:Record<string,[number,number][]>={
  "North America":[[-170,6],[-50,6],[-50,72],[-170,72]],
  "South America":[[-82,13],[-34,13],[-34,-56],[-82,-56]],
  Oceania:[[110,12],[-150,12],[-150,-48],[110,-48]],
+ // Alaska to Maine, Hawaii included (the far Aleutians cross the date line and run off the frame)
+ "United States":[[-180,72],[-66,72],[-66,18],[-180,18]],
  // whole world without Antarctica
  World:[[-180,84],[180,84],[180,-58],[-180,-58]]
 };

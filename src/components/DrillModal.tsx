@@ -1,5 +1,6 @@
 import{useEffect,useRef,useState}from"react";
-import{type Country,type Scope}from"../data";
+import{ArrowRightIcon,MapIcon}from"lucide-react";
+import{US,nounOf,type Country,type Scope}from"../data";
 import{countriesIn}from"../sets";
 import{lvl,record,stats,useProgress,type Topic}from"../progress";
 import{flagDistractors,preloadFlags,warmFlags,withFlags}from"../flags";
@@ -15,6 +16,7 @@ import{FlagImg}from"./FlagImg";
 import{ModalShell}from"./ModalShell";
 import{SetMaker,type MakerState}from"./SetMaker";
 import{Field,GearIcon,Kbd,Seg,Switch}from"./ui";
+import{Button}from"./ui/button";
 
 const MODE_NAMES=["Flashcards","Multiple choice","Type it"]as const;
 const MODE_SHORT=["Cards","Choice","Type"]as const;
@@ -34,10 +36,10 @@ const TIMER_INFO=(
     <p className="mt-2">A single click does nothing.</p>
   </>
 );
-const MODE_INFO=(
+const modeInfo=(noun:string)=>(
   <>
     <p><b className="text-foreground">Normal:</b> keep tapping until you find it. It only counts as correct if your first tap was right.</p>
-    <p className="mt-2"><b className="text-foreground">Hard:</b> one try per country. A wrong tap marks it missed and moves on.</p>
+    <p className="mt-2"><b className="text-foreground">Hard:</b> one try per {noun}. A wrong tap marks it missed and moves on.</p>
   </>
 );
 
@@ -55,6 +57,9 @@ function useMobile(){
 
 /** every country the topic can drill here (flags skip the states that have no flag of their own) */
 const itemsOf=(cn:Scope,t:Topic)=>t==="flags"?withFlags(countriesIn(cn)):countriesIn(cn);
+
+/** the saved batch is shared by every map; one that means nothing on the US map (another region, your own set, a set past the last) falls back to all */
+const usBatch=(k:string)=>["all","rand","weak"].includes(k)||(k.startsWith("r:")&&countriesIn(US).some(d=>d.r===k.slice(2)))||(k.startsWith("s:")&&+k.slice(2)*10<countriesIn(US).length)?k:"all";
 
 /** flags: "Country to flag" has nothing to type, so Type it steps aside for Multiple choice */
 const studyMode=(p:Prefs)=>p.topic==="flags"&&p.dir==="k2c"&&p.mi===2?1:p.mi;
@@ -75,15 +80,21 @@ interface Props{
   prefs:Prefs;
   setPrefs:(p:Prefs)=>void;
   onClose:()=>void;
+  /** North America: open the US state capitals */
+  onOpenUs:()=>void;
   onStartQuiz:(cfg:QuizCfg,items?:Country[])=>void;
 }
 
 /** Learn drills (flashcards, multiple choice, type it) plus the entry point for quizzes. */
-export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
+export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Props){
   useProgress();
+  const us=cn===US,noun=nounOf(cn);
   const sets=useCustomSets();
   const mobile=useMobile();
-  const{dir,batch,tab,cfg,topic}=prefs;
+  const{dir,tab,cfg}=prefs;
+  /** the US states keep their own levels; that topic is never saved as the picked one */
+  const topic:Topic=us?"states":prefs.topic;
+  const batch=us?usBatch(prefs.batch):prefs.batch;
   const mi=studyMode(prefs);
   const set=(p:Partial<Prefs>)=>setPrefs({...prefs,...p});
   const c2k=dir==="c2k";
@@ -118,7 +129,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
   const answerOf=(c:Country)=>flagsOn?c.k:c2k?c.c:c.k;
   const makeOpts=(c:Country)=>{
     if(flagsOn)return shuffle([c,...flagDistractors(c,withFlags(countriesIn("World")),3)]).map(d=>d.k);
-    const pool=shuffle(countriesIn("World").filter(d=>d!==c&&d.cn===c.cn)).slice(0,3);
+    const pool=shuffle((us?countriesIn(US):countriesIn("World").filter(d=>d.cn===c.cn)).filter(d=>d!==c)).slice(0,3);
     return shuffle([c,...pool]).map(d=>c2k?d.c:d.k);
   };
   /** flag options are worked out for the whole run up front, so the next question's four flags can be loaded in advance */
@@ -214,9 +225,9 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
   });
 
   const s=stats(cn,topic);
-  const dirName=flagsOn?(c2k?"Flag → Country":"Country → Flag"):(c2k?"Country → Capital":"Capital → Country");
+  const dirName=flagsOn?(c2k?"Flag → Country":"Country → Flag"):(c2k?`${noun.One} → Capital`:`Capital → ${noun.One}`);
   const sub=screen==="setup"
-    ?(tab==="quiz"&&!mobile?`Quiz · ${s.total} countries`:`${s.total} countries · ${s.mastered} mastered · ${s.learning} learning`)
+    ?(tab==="quiz"&&!mobile?`Quiz · ${s.total} ${noun.many}`:`${s.total} ${noun.many} · ${s.mastered} mastered · ${s.learning} learning`)
     :`${MODE_NAMES[mi]} · ${dirName}`;
 
   const revealed=flipped||sel!==null||!!fb;
@@ -227,7 +238,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
   const learnCount=batchItems(cn,batch,topic).length;
   const startLearn=()=>{const it=batchItems(cn,batch,topic);if(it.length)startRun(it)};
   /** your own set for the quiz (what is in it on this map), or null for every country */
-  const quizPick=prefs.quizSet==="all"?null:setWithin(prefs.quizSet,itemsOf(cn,topic));
+  const quizPick=us||prefs.quizSet==="all"?null:setWithin(prefs.quizSet,itemsOf(cn,topic));
   const quizCount=quizPick?.length??itemsOf(cn,topic).length;
   const startQuiz=()=>{setSettingsOpen(false);onStartQuiz(cfg,quizPick??undefined)};
 
@@ -259,7 +270,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
   const setupMap=mobile&&screen==="setup";
   const startLabel=tab==="learn"
     ?`Start drill · ${learnCount} cards`
-    :`Start quiz · ${quizCount} countries`;
+    :`Start quiz · ${quizCount} ${noun.many}`;
   const onStart=tab==="learn"?startLearn:startQuiz;
 
   /** phones: Learn and Quiz side by side, each starts in one tap; the one used last is the solid one */
@@ -280,7 +291,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
       onCancel={()=>setMaker(null)} onDelete={maker.id?removeMaker:undefined}/>
   ):(
     <>
-      {!mobile&&<div className="field">{topicSeg(true)}</div>}
+      {!mobile&&!us&&<div className="field">{topicSeg(true)}</div>}
       <div className="field">
         <Seg full label="Learn or quiz" value={tab} onChange={v=>{set({tab:v});setMapFocus(false)}}
           options={[
@@ -289,8 +300,8 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
           ]}/>
       </div>
       {tab==="learn"
-        ?<LearnSetup cn={cn} prefs={prefs} set={set} userSets={sets} onMaker={openMaker} onStart={startLearn}/>
-        :<QuizSetup topic={topic} cfg={cfg} setCfg={c=>set({cfg:c})} sets={sets} setId={quizPick?prefs.quizSet:"all"} count={quizCount}
+        ?<LearnSetup cn={cn} topic={topic} prefs={us?{...prefs,batch}:prefs} set={set} userSets={sets} onMaker={openMaker} onStart={startLearn}/>
+        :<QuizSetup cn={cn} topic={topic} cfg={cfg} setCfg={c=>set({cfg:c})} sets={sets} setId={quizPick?prefs.quizSet:"all"} count={quizCount}
           pool={itemsOf(cn,topic)} onSet={id=>set({quizSet:id})} onMaker={openMaker} onStart={startQuiz}/>}
     </>
   );
@@ -314,7 +325,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
 
   return(
     <>
-      <ModalShell title={`${cn} ${flagsOn?"Flags":"Capitals"}`} sub={sub} onClose={onClose}
+      <ModalShell title={us?"US State Capitals":`${cn} ${flagsOn?"Flags":"Capitals"}`} sub={sub} onClose={onClose}
         // phones: flag rounds have no map at all, so the flag and the answer controls fit without scrolling
         hideMap={screen==="run"&&(mi===2||(mobile&&flagsOn))}
         setupMap={setupMap}
@@ -323,14 +334,19 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
             onTap={!mobile&&screen==="setup"&&!maker?()=>setMapFocus(true):undefined}
             onPick={maker&&screen==="setup"?pickOnMap:undefined}>
             {legend}
+            {cn==="North America"&&screen==="setup"&&!flagsOn&&!maker&&(
+              // a press here is not a tap on the map underneath
+              <Button type="button" className="absolute right-3 top-3 z-[3] h-12 rounded-xl px-4 text-base font-semibold shadow-lg"
+                onPointerDown={e=>e.stopPropagation()} onClick={onOpenUs}><MapIcon className="size-5" aria-hidden="true"/>US state capitals<ArrowRightIcon className="size-5" aria-hidden="true"/></Button>
+            )}
             {setupMap&&(
               <div className="setup-cta flex-wrap">
-                <div className="basis-full">{topicSeg(true)}</div>
+                {!us&&<div className="basis-full">{topicSeg(true)}</div>}
                 <button type="button" className="icon-btn setup-gear" aria-label="Settings" onClick={()=>setSettingsOpen(true)}>
                   <GearIcon/>
                 </button>
                 {ctaBtn("learn","Learn",`${learnCount} cards`,()=>{if(tab!=="learn")set({tab:"learn"});startLearn()})}
-                {ctaBtn("quiz","Quiz",`${quizCount} countries`,startQuiz)}
+                {ctaBtn("quiz","Quiz",`${quizCount} ${noun.many}`,startQuiz)}
               </div>
             )}
           </DrillMap>
@@ -367,7 +383,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
                 </>
               ):(
                 <>
-                  <div className="kind">{flagPick?"Find the flag of":c2k?"Capital of":"Which country has the capital"}</div>
+                  <div className="kind">{flagPick?"Find the flag of":c2k?"Capital of":`Which ${noun.one} has the capital`}</div>
                   <h3>{c2k||flagPick?q.k:q.c}</h3>
                 </>
               )}
@@ -428,7 +444,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
 
             {mi===2&&(
               <form className="stack" onSubmit={submitTyped}>
-                <input ref={inputRef} type="text" readOnly={!!fb&&!fb.ok} placeholder={c2k&&!flagsOn?"Type the capital…":"Type the country…"}
+                <input ref={inputRef} type="text" readOnly={!!fb&&!fb.ok} placeholder={c2k&&!flagsOn?"Type the capital…":`Type the ${noun.one}…`}
                   autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="next" inputMode="text" onChange={onTyping}
                   onKeyDown={e=>{if(fb&&e.key==="Enter"){e.preventDefault();if(e.nativeEvent.isComposing||e.keyCode===229)return;next()}}}/>
                 {fb&&(
@@ -470,17 +486,17 @@ function SetLinks({current,onMaker}:{current?:CustomSet;onMaker:(id:string|null)
   );
 }
 
-function LearnSetup({cn,prefs,set,userSets,onMaker,onStart}:{
-  cn:Scope;prefs:Prefs;set:(p:Partial<Prefs>)=>void;userSets:CustomSet[];onMaker:(id:string|null)=>void;onStart:()=>void;
+function LearnSetup({cn,topic,prefs,set,userSets,onMaker,onStart}:{
+  cn:Scope;topic:Topic;prefs:Prefs;set:(p:Partial<Prefs>)=>void;userSets:CustomSet[];onMaker:(id:string|null)=>void;onStart:()=>void;
 }){
-  const topic=prefs.topic,flagsOn=topic==="flags";
+  const us=cn===US,noun=nounOf(cn),flagsOn=topic==="flags";
   const mi=studyMode(prefs);
   const a=itemsOf(cn,topic);
   const sets=Math.ceil(a.length/10);
   // sub-regions only exist for Africa, so they would be unlabelled on the world list
   const regions=cn=="World"?[]:[...new Set(a.map(d=>d.r).filter(Boolean))] as string[];
   // your own sets, with how many of their countries are on this map (a set with none here is not offered)
-  const mine=userSets.map(s=>({s,n:setWithin(s.id,a)?.length??0})).filter(x=>x.n>0);
+  const mine=us?[]:userSets.map(s=>({s,n:setWithin(s.id,a)?.length??0})).filter(x=>x.n>0);
   const valid=prefs.batch==="all"||prefs.batch==="rand"||prefs.batch==="weak"||
     regions.some(r=>prefs.batch==="r:"+r)||(prefs.batch.startsWith("s:")&&+prefs.batch.slice(2)<sets)||
     mine.some(x=>prefs.batch==="u:"+x.s.id);
@@ -509,7 +525,7 @@ function LearnSetup({cn,prefs,set,userSets,onMaker,onStart}:{
       )}
       <Field label="Batch">
         <select value={batch} onChange={e=>set({batch:e.target.value})}>
-          <option value="all">All {a.length} countries</option>
+          <option value="all">All {a.length} {noun.many}</option>
           <option value="rand">Random 10</option>
           <option value="weak">Weakest 10 (needs practice)</option>
           {regions.length>0&&(
@@ -526,23 +542,24 @@ function LearnSetup({cn,prefs,set,userSets,onMaker,onStart}:{
             </optgroup>
           )}
         </select>
-        <SetLinks current={mine.find(x=>batch==="u:"+x.s.id)?.s} onMaker={onMaker}/>
+        {!us&&<SetLinks current={mine.find(x=>batch==="u:"+x.s.id)?.s} onMaker={onMaker}/>}
       </Field>
       <Field label="Direction">
         <Seg full label="Direction" value={prefs.dir} onChange={v=>set({dir:v})}
           options={flagsOn
             ?[{value:"c2k",label:"Flag → Country"},{value:"k2c",label:"Country → Flag"}]
-            :[{value:"c2k",label:"Country → Capital"},{value:"k2c",label:"Capital → Country"}]}/>
+            :[{value:"c2k",label:`${noun.One} → Capital`},{value:"k2c",label:`Capital → ${noun.One}`}]}/>
       </Field>
       <button className="btn" autoFocus onClick={onStart}>Start drill · {count} cards</button>
     </>
   );
 }
 
-function QuizSetup({topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onStart}:{
-  topic:Topic;cfg:QuizCfg;setCfg:(c:QuizCfg)=>void;
+function QuizSetup({cn,topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onStart}:{
+  cn:Scope;topic:Topic;cfg:QuizCfg;setCfg:(c:QuizCfg)=>void;
   sets:CustomSet[];setId:string;count:number;pool:Country[];onSet:(id:string)=>void;onMaker:(id:string|null)=>void;onStart:()=>void;
 }){
+  const us=cn===US,noun=nounOf(cn);
   // your own sets, with how many of their countries are on this map (a set with none here is not offered)
   const mine=sets.map(s=>({s,n:setWithin(s.id,pool)?.length??0})).filter(x=>x.n>0);
   const up=(p:Partial<QuizCfg>)=>setCfg({...cfg,...p});
@@ -552,10 +569,17 @@ function QuizSetup({topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onStart
   const [typed,setTyped]=useState(isPreset?"":String(minutes));
   return(
     <>
-      {topic==="capitals"&&(
+      {topic!=="flags"&&(
         <Field label="Quiz">
           <Seg full label="Quiz type" value={cfg.kind} onChange={v=>up({kind:v})}
-            options={[{value:"find",label:"Find the country"},{value:"capital",label:"Name the capital"}]}/>
+            options={[{value:"find",label:`Find the ${noun.one}`},{value:"capital",label:"Name the capital"}]}/>
+        </Field>
+      )}
+
+      {us&&cfg.kind==="find"&&(
+        <Field label="Show me">
+          <Seg full label="Show me" value={cfg.prompt??"capital"} onChange={v=>up({prompt:v})}
+            options={[{value:"capital",label:"The capital"},{value:"state",label:"The state"}]}/>
         </Field>
       )}
 
@@ -584,8 +608,8 @@ function QuizSetup({topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onStart
         )}
       </Field>
 
-      {cfg.kind==="find"&&topic==="capitals"?(
-        <Field label="Mode" info={MODE_INFO}>
+      {cfg.kind==="find"&&topic!=="flags"?(
+        <Field label="Mode" info={modeInfo(noun.one)}>
           <div className="toggle-row">
             <Switch on={cfg.hard} onChange={v=>up({hard:v})} label="Hard mode"/>
             <span>{cfg.hard?"Hard mode":"Normal"}</span>
@@ -599,7 +623,7 @@ function QuizSetup({topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onStart
           </div>
         </Field>
       )}
-      <Field label="Countries">
+      {!us&&<Field label="Countries">
         {mine.length>0&&(
           <select aria-label="Countries to quiz" value={setId} onChange={e=>onSet(e.target.value)}>
             <option value="all">All {pool.length} countries</option>
@@ -609,8 +633,8 @@ function QuizSetup({topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onStart
           </select>
         )}
         <SetLinks current={mine.find(x=>x.s.id===setId)?.s} onMaker={onMaker}/>
-      </Field>
-      <button className="btn" autoFocus onClick={onStart}>Start quiz · {count} countries</button>
+      </Field>}
+      <button className="btn" autoFocus onClick={onStart}>Start quiz · {count} {noun.many}</button>
     </>
   );
 }

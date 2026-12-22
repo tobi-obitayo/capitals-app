@@ -1,5 +1,5 @@
 import {useState} from "react";
-import {dataByName} from "../data";
+import {US,dataByName} from "../data";
 import {KIND_NAME,oftenMissed,pctOf,quizKeys,runsFor,summary,topicOf,useHistory,type QuizRun} from "../history";
 import type {Topic} from "../progress";
 import {fmtTime} from "../util";
@@ -32,7 +32,7 @@ const Stat=({n,label}:{n:string;label:string})=>(
 export function HistoryTab({onPractice,onOpenDaily}:{onPractice:(topic:Topic,countries:string[])=>void;onOpenDaily:(day:number)=>void}){
   const [topic,setTopic]=useState<Topic>("capitals");
   const all=useHistory();
-  const runs=all.filter(r=>topicOf(r.kind)===topic);
+  const runs=all.filter(r=>r.cn!==US&&topicOf(r.kind)===topic)   /* the US states are an extra, kept out of the world's history */;
   const keys=quizKeys(runs);
   const [picked,setPicked]=useState<string|null>(null);
   const key=keys.some(([k])=>k===picked)?picked!:keys[0]?.[0];

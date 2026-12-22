@@ -1,5 +1,5 @@
 import {useEffect,useReducer,useRef,useState} from "react";
-import type {Country,Scope} from "../data";
+import {US,type Country,type Scope} from "../data";
 import {record} from "../progress";
 import {useQuizClock,type ItemResult,type QuizCfg,type QuizClock,type QuizResult} from "../quiz";
 import {AUTO_ADVANCE_MS,autoMatches,checkAnswer,shuffle} from "../util";
@@ -45,7 +45,7 @@ const revealNext=(el:HTMLElement|null)=>{el?.scrollIntoView({block:"nearest"})};
 export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Props){
   const mobile=useMobile();
   const flags=cfg.kind==="flag";
-  const topic=flags?"flags":"capitals";
+  const topic=flags?"flags":cn===US?"states":"capitals";
   /** the names that count as right */
   const acceptedFor=(c:Country)=>flags?[c.k,...c.ak]:[c.c,...c.ac];
   const mapOn=showMap&&!mobile;

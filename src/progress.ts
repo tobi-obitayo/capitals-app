@@ -7,16 +7,17 @@ import {withFlags} from "./flags";
  * Per-country level: 0 new, 1 learning, 2-3 mastered. Saved in localStorage.
  * Capitals and flags are learned separately, each with its own levels (a country you know the capital of
  * is not automatically a country whose flag you know). Everything defaults to capitals.
+ * US states have their own levels too ("states"): they never count towards the world, and Georgia the state is not Georgia the country.
  */
-export type Topic="capitals"|"flags";
-const KEYS:Record<Topic,string>={capitals:"capitals.progress.v1",flags:"capitals.flagprogress.v1"};
+export type Topic="capitals"|"flags"|"states";
+const KEYS:Record<Topic,string>={capitals:"capitals.progress.v1",flags:"capitals.flagprogress.v1",states:"capitals.usprogress.v1"};
 const load=(key:string):Record<string,number>=>{
   try{
     const raw=JSON.parse(localStorage.getItem(key)||"{}");
     return raw&&typeof raw==="object"?raw:{};
   }catch{return {}}
 };
-const prog:Record<Topic,Record<string,number>>={capitals:load(KEYS.capitals),flags:load(KEYS.flags)};
+const prog:Record<Topic,Record<string,number>>={capitals:load(KEYS.capitals),flags:load(KEYS.flags),states:load(KEYS.states)};
 
 let version=0;
 const listeners=new Set<()=>void>();
@@ -32,8 +33,8 @@ export function record(k:string,ok:boolean,t:Topic="capitals"){
   prog[t][k]=ok?Math.min(3,lvl(k,t)+1):Math.max(0,lvl(k,t)-1);
   save(t);emit();
 }
-/** wipes both topics: "Reset all progress" means all of it */
-export function resetProgress(){prog.capitals={};prog.flags={};save("capitals");save("flags");emit()}
+/** wipes every topic: "Reset all progress" means all of it */
+export function resetProgress(){prog.capitals={};prog.flags={};prog.states={};save("capitals");save("flags");save("states");emit()}
 /** raise levels from a restored backup (never lowers one); returns how many countries changed. Callers pass only known country names. */
 export function mergeProgress(levels:ReadonlyMap<string,number>,t:Topic="capitals"):number{
   let n=0;

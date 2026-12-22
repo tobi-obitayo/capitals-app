@@ -557,6 +557,13 @@ describe("mobile map-first setup",()=>{
     expect(JSON.parse(localStorage.getItem("capitals.prefs.v1")!).tab).toBe("learn");
   });
 
+  it("the US map offers the same two buttons, counted in states",()=>{
+    history.replaceState(null,"","/us");
+    render(<App/>);
+    expect(screen.getByRole("button",{name:"Learn, 10 cards"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Quiz, 50 states"})).toBeTruthy();
+  });
+
   it("opens as a full map with Learn, Quiz and gear; settings live in a drawer",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"1"});

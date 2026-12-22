@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useLayoutEffect,useRef,useState} from "react";
-import {CONT_NAMES,WORLD,dataByName,type ContinentName,type Country,type Scope} from "./data";
-import {countriesIn} from "./sets";
+import {CONT_NAMES,US,WORLD,dataByName,type ContinentName,type Country,type Scope} from "./data";
+import {countriesIn,itemByName} from "./sets";
 import {withFlags} from "./flags";
 import {worldUnlocked} from "./unlock";
 import {quizKindFor,type QuizCfg,type QuizResult} from "./quiz";
@@ -92,6 +92,7 @@ export default function App(){
   const closeAll=()=>{setPanelOpen(false);setDockOpen(false)};
   const openDrill=useCallback((cn:Scope,topic?:Topic)=>{
     if(cn===WORLD&&!worldUnlocked())return;   // World opens at 80% mastered or via the hidden circle
+    if(cn===US)topic="capitals";   // there are no state flags
     const cur=prefsRef.current;
     if(topic&&topic!==cur.topic)setPrefs({...cur,topic,cfg:{...cur.cfg,kind:quizKindFor(topic,cur.cfg.kind)}});
     closeAll();setHighlight(null);setCountry(null);
@@ -120,6 +121,14 @@ export default function App(){
     document.title="Learn Capitals — World Capitals on a Map";
     openDaily();
   },[openDaily]);
+
+  /* the /us link (us/index.html) opens the US state capitals, then the address goes back to the home page */
+  useEffect(()=>{
+    if(!/^\/us\/?$/.test(location.pathname))return;
+    history.replaceState(history.state,"","/"+location.search+location.hash);
+    document.title="Learn Capitals — World Capitals on a Map";
+    openDrill(US);
+  },[openDrill]);
 
   /** back from a quiz to its continent; a practice mix under a still-locked World goes back to the map */
   const toDrill=(cn:Scope)=>setOverlay(cn===WORLD&&!worldUnlocked()?null:{t:"drill",cn});
@@ -194,7 +203,7 @@ export default function App(){
       <h1 className="sr-only">Learn Capitals — world capitals on a map</h1>
       <WorldMap view={view} inset={inset} autoSpin={autoSpin} resetKey={resetKey} paused={paused}
         highlight={highlight} onPick={openDrill} onCountry={setCountry}/>
-      {country&&!paused&&<CountryCard name={country} onOpen={cn=>openDrill(cn)} onClose={()=>setCountry(null)}/>}
+      {country&&!paused&&<CountryCard name={country} onOpen={openDrill} onClose={()=>setCountry(null)}/>}
 
       <Toaster position="top-center"/>
       <div className="float tl flex items-center gap-2">
@@ -232,7 +241,7 @@ export default function App(){
       <Dock ref={dockRef} open={dockOpen&&!paused} onOpen={openDrill} onHover={setHighlight}/>
 
       {overlay?.t==="drill"&&(
-        <DrillModal key={overlay.cn} cn={overlay.cn} prefs={prefs} setPrefs={setPrefs} onClose={()=>setOverlay(null)}
+        <DrillModal key={overlay.cn} cn={overlay.cn} prefs={prefs} setPrefs={setPrefs} onClose={()=>setOverlay(null)} onOpenUs={()=>openDrill(US)}
           onStartQuiz={(cfg,items)=>startQuiz(overlay.cn,cfg,items)}/>
       )}
       {overlay?.t==="find"&&(
@@ -255,7 +264,7 @@ export default function App(){
       )}
       {overlay?.t==="results"&&(
         <QuizResults result={overlay.result} cmp={overlay.cmp}
-          onRetry={()=>startQuiz(overlay.cn,overlay.result.cfg,overlay.result.items.map(i=>dataByName[i.k]))}
+          onRetry={()=>startQuiz(overlay.cn,overlay.result.cfg,overlay.result.items.map(i=>itemByName(overlay.cn,i.k)!))}
           onReview={missed=>startQuiz(overlay.cn,overlay.result.cfg,missed)}
           onSetup={()=>{setPrefs({...prefs,tab:"quiz",cfg:overlay.result.cfg});toDrill(overlay.cn)}}
           onClose={()=>setOverlay(null)}/>

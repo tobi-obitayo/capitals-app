@@ -8,7 +8,7 @@ import {useSyncExternalStore} from "react";
 export type HintId="continent"|"find"|"grade";
 const KEY="capitals.hints.v1";
 /** saved by prefs.ts and progress.ts */
-const EARLIER=["capitals.prefs.v1","capitals.progress.v1","capitals.flagprogress.v1"];
+const EARLIER=["capitals.prefs.v1","capitals.progress.v1","capitals.flagprogress.v1","capitals.usprogress.v1"];
 
 interface Store{isNew:boolean;done:HintId[]}
 let store:Store={isNew:false,done:[]};

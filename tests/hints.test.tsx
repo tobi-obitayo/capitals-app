@@ -25,7 +25,7 @@ describe("newcomer hints",()=>{
   });
 
   it("someone who already had progress or settings sees none",async()=>{
-    for(const [k,v] of [["capitals.progress.v1",'{"Mali":1}'],["capitals.flagprogress.v1",'{"Mali":1}'],["capitals.prefs.v1",'{"tab":"quiz"}']]){
+    for(const [k,v] of [["capitals.progress.v1",'{"Mali":1}'],["capitals.flagprogress.v1",'{"Mali":1}'],["capitals.usprogress.v1",'{"Texas":1}'],["capitals.prefs.v1",'{"tab":"quiz"}']]){
       localStorage.clear();localStorage.setItem(k,v);
       expect(shown(await visit()),k).toEqual([]);
     }
