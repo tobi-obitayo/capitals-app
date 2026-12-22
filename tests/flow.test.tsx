@@ -570,11 +570,24 @@ describe("mobile map-first setup",()=>{
     expect(JSON.parse(localStorage.getItem("capitals.prefs.v1")!).tab).toBe("learn");
   });
 
+  it("the buttons say what they start, and follow the settings",()=>{
+    render(<App/>);
+    fireEvent.keyDown(window,{key:"1"});
+    click("Settings");
+    click("Multiple choice");
+    click("Quiz");
+    click("Name the capital");
+    expect(screen.getByRole("button",{name:"Learn, Multiple choice, 10 cards"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:/^Quiz, Name capitals, /})).toBeTruthy();
+    click("Flags");
+    expect(screen.getByRole("button",{name:/^Quiz, Name flags, /})).toBeTruthy();
+  });
+
   it("the US map offers the same two buttons, counted in states",()=>{
     history.replaceState(null,"","/us");
     render(<App/>);
-    expect(screen.getByRole("button",{name:"Learn, 10 cards"})).toBeTruthy();
-    expect(screen.getByRole("button",{name:"Quiz, 50 states"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Learn, Flashcards, 10 cards"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Quiz, Find on map, 50 states"})).toBeTruthy();
   });
 
   it("opens as a full map with Learn, Quiz and gear; settings live in a drawer",()=>{
@@ -582,8 +595,8 @@ describe("mobile map-first setup",()=>{
     fireEvent.keyDown(window,{key:"1"});
     expect(document.querySelector(".mbody.setup-map")).toBeTruthy();
     expect(screen.queryByText(/Tap the map to hide/)).toBeNull();
-    expect(screen.getByRole("button",{name:"Learn, 10 cards"})).toBeTruthy();
-    expect(screen.getByRole("button",{name:/^Quiz, \d+ countries$/})).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Learn, Flashcards, 10 cards"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:/^Quiz, Find on map, \d+ countries$/})).toBeTruthy();
     expect(screen.getByRole("button",{name:"Settings"})).toBeTruthy();
     // modals are solid on phones (the stylesheet drops the blurred backdrop at this width)
     expect(document.querySelector("dialog.modal[open]")).toBeTruthy();

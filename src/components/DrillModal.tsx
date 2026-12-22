@@ -274,11 +274,12 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
     :`Start quiz · ${quizCount} ${noun.many}`;
   const onStart=tab==="learn"?startLearn:startQuiz;
 
-  /** phones: Learn and Quiz side by side, each starts in one tap; the one used last is the solid one */
-  const ctaBtn=(t:Prefs["tab"],label:string,count:string,start:()=>void)=>(
-    <button type="button" className={"btn flex h-12 min-w-0 flex-col items-center justify-center gap-0 px-2 py-0 leading-tight"+(tab===t?"":" ghost")}
-      aria-label={`${label}, ${count}`} autoFocus={tab===t} onClick={start}>
-      {label}<span className="text-xs font-medium opacity-80">{count}</span>
+  /** phones: Learn and Quiz side by side, each starts in one tap and says what it starts; the one used last is the solid one */
+  const quizName=flagsOn?"Name flags":cfg.kind==="find"?"Find on map":"Name capitals";
+  const ctaBtn=(t:Prefs["tab"],label:string,mode:string,n:number,unit:string,start:()=>void)=>(
+    <button type="button" className={"btn flex h-12 min-w-0 flex-col items-center justify-center gap-0 px-1 py-0 leading-tight"+(tab===t?"":" ghost")}
+      aria-label={`${label}, ${mode}, ${n} ${unit}`} autoFocus={tab===t} onClick={start}>
+      {label}<span className="whitespace-nowrap text-xs font-medium opacity-80 max-[359px]:text-[11px]">{mode} · {n}</span>
     </button>
   );
 
@@ -354,8 +355,8 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
                 <button type="button" className="icon-btn setup-gear" aria-label="Settings" onClick={()=>setSettingsOpen(true)}>
                   <GearIcon/>
                 </button>
-                {ctaBtn("learn","Learn",`${learnCount} cards`,()=>{if(tab!=="learn")set({tab:"learn"});startLearn()})}
-                {ctaBtn("quiz","Quiz",`${quizCount} ${noun.many}`,startQuiz)}
+                {ctaBtn("learn","Learn",MODE_NAMES[mi],learnCount,"cards",()=>{if(tab!=="learn")set({tab:"learn"});startLearn()})}
+                {ctaBtn("quiz","Quiz",quizName,quizCount,noun.many,startQuiz)}
               </div>
             )}
           </DrillMap>
