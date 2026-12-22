@@ -1,7 +1,8 @@
 import {geoBounds,geoCentroid} from "d3";
 import * as topojson from "topojson-client";
 import type {Feature,Geometry} from "geojson";
-import {ATLAS_ALIAS,TERRITORY,CONT_NAMES,dataByName,type ContinentName} from "./data";
+import {ATLAS_ALIAS,TERRITORY,CONT_NAMES,US,dataByName,type ContinentName,type Scope} from "./data";
+import {stateByName} from "./states";
 import {MERGE_INTO,getSettings,inSet,type CountrySet} from "./sets";
 
 export type ContKey=ContinentName|"Antarctica";
@@ -12,7 +13,7 @@ export interface Shape{
   n:string|null;
   /** a country we know but the chosen set leaves out (and that doesn't fold into another): drawn grey */
   off?:boolean;
-  cn:ContKey|null;
+  cn:ContKey|typeof US|null;
   feat:Feature<Geometry>;
   bounds:Bounds;
 }
@@ -112,6 +113,29 @@ export function loadWorld50(set:CountrySet=getSettings().set):Promise<World>{
   }
   return p;
 }
+/** the US states (us-atlas), as a world of their own: downloaded only when the US map opens. DC has no name here, so it is drawn grey; the island territories are left out. */
+let usStates:World|null=null;
+let usPromise:Promise<World>|null=null;
+export function loadUsStates():Promise<World>{
+  usPromise??=import("us-atlas/states-10m.json").then(m=>{
+    const topo:any=m.default;
+    const shapes:Shape[]=[];
+    for(const g of topo.objects.states.geometries){
+      const name:string=g.properties.name,known=!!stateByName[name];
+      if(!known&&name!=="District of Columbia")continue;
+      const feat=topojson.feature(topo,g) as unknown as Feature<Geometry>;
+      shapes.push({n:known?name:null,cn:US,feat,bounds:geoBounds(feat as any) as Bounds});
+    }
+    return usStates={shapes};
+  });
+  usPromise.catch(()=>{usPromise=null});   // offline: try again next time
+  return usPromise;
+}
+
+/** the detailed map a scope is drawn from */
+export const loadMap=(cn:Scope):Promise<World>=>cn===US?loadUsStates():loadWorld50();
+export const peekMap=(cn:Scope):World|null=>cn===US?usStates:peekWorld50();
+
 export const peekWorld50=(set:CountrySet=getSettings().set)=>world50.get(set)??null;
 
 /** detailed world with merged continents and border meshes: the flat map zooms into it (loaded on demand, cached per set) */

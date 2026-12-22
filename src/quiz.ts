@@ -4,7 +4,7 @@ import {CONT_NAMES,type ContinentName,type Scope} from "./data";
 /** find the country on the map, type the capital, or type the country a flag belongs to */
 export type QuizKind="find"|"capital"|"flag";
 /** the flags topic has the flag quiz only; the capitals topic has the other two */
-export const quizKindFor=(topic:"capitals"|"flags",kind:QuizKind):QuizKind=>
+export const quizKindFor=(topic:"capitals"|"flags"|"states",kind:QuizKind):QuizKind=>
   topic==="flags"?"flag":kind==="flag"?"find":kind;
 
 export interface QuizCfg{
@@ -15,6 +15,8 @@ export interface QuizCfg{
   hard:boolean;
   /** name-the-capital: forgive small typos */
   spell:boolean;
+  /** find-the-state (US only): what is shown, the capital (default) or the state's name */
+  prompt?:"capital"|"state";
 }
 export const DEFAULT_CFG:QuizCfg={kind:"find",timerOn:true,seconds:300,hard:false,spell:true};
 export const TIMER_PRESETS=[300,600];

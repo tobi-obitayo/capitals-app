@@ -203,6 +203,35 @@ async function main(){
     await ctx.close();
   }
 
+  // --- US state capitals: the /us link, the map quiz and its small states, the drill with the keyboard up ---
+  {
+    const {ctx,page}=await newPage();
+    await page.goto(url+"us/");
+    await page.waitForSelector(".modal");
+    await pause(1500);
+    await shot(page,"17-us-setup","US states: setup map");
+    await page.getByRole("button",{name:"Settings",exact:true}).click();
+    await pause(700);
+    await page.getByRole("button",{name:"Quiz",exact:true}).click();
+    await pause(300);
+    await shot(page,"18-us-settings","US states: quiz settings with Show me");
+    await page.mouse.click(195,20);
+    await pause(500);
+    await page.locator(".setup-cta .btn").click();
+    await page.waitForSelector(".qhud");
+    await pause(1200);
+    await shot(page,"19-us-find-quiz","Find the state, by its capital");
+    await page.mouse.move(350,410);
+    await page.mouse.wheel(0,-900);
+    await pause(700);
+    await shot(page,"20-us-northeast","Zoomed in on the small north-eastern states");
+    await page.getByRole("button",{name:"Give up",exact:true}).click();
+    await page.waitForSelector(".reslist");
+    await pause(900);
+    await shot(page,"21-us-results","US states: results");
+    await ctx.close();
+  }
+
   await browser.close();
   await server.close();
 }

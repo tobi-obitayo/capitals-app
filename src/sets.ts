@@ -1,5 +1,6 @@
 import {useSyncExternalStore} from "react";
-import {ALL,ALL_CONT,CONT_NAMES,type ContinentName,type Country,type Scope} from "./data";
+import {ALL,ALL_CONT,CONT_NAMES,US,dataByName,type ContinentName,type Country,type Scope} from "./data";
+import {STATES,stateByName} from "./states";
 
 /**
  * Overall settings (the (i) panel on the main screen), shared by every quiz:
@@ -60,8 +61,12 @@ export const useSettings=():Settings=>useSyncExternalStore(subscribeSettings,get
 
 export const inSet=(d:Country,set:CountrySet=st.set)=>set==="all"||d.tier==="un"||(set==="obs"&&d.tier==="obs");
 
-/** countries a quiz covers: one continent (plus its transcontinental guests when that is on) or the whole world */
+/** what a name means in a scope: on the US map "Georgia" is the state */
+export const itemByName=(scope:Scope,name:string):Country|undefined=>(scope===US?stateByName:dataByName)[name];
+
+/** countries a quiz covers: one continent (plus its transcontinental guests when that is on), the whole world, or the US states */
 export function countriesIn(scope:Scope,s:Settings=st):Country[]{
+  if(scope===US)return STATES;
   const key=`${s.set}|${s.cross}|${scope}`;
   let list=memo.get(key);
   if(!list){
@@ -77,6 +82,7 @@ export function countriesIn(scope:Scope,s:Settings=st):Country[]{
 
 /** is the shape (a named country or an unnamed territory) part of the map area this quiz covers? */
 export function shapeInScope(s:{n:string|null;cn:string|null},scope:Scope):boolean{
+  if(scope===US)return s.cn===US;
   if(scope==="World")return s.cn!=="Antarctica";
   if(s.cn===scope)return true;
   return st.cross&&!!s.n&&CROSS[s.n]===scope;

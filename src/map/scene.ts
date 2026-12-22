@@ -86,6 +86,10 @@ export const INSETS:Partial<Record<Scope,InsetDef[]>>={
     // wraps the date line so Tuvalu (179°), Samoa, Tonga, Niue and the Cook Islands sit in one box
     {id:"polynesia",label:"Polynesia",box:[168,-23,-157,-5],shortBoost:1.5},
   ],
+  // Rhode Island, Delaware and their neighbours are a few pixels wide on a phone
+  "United States":[
+    {id:"northeast",label:"Northeast",box:[-75.9,38.4,-69.9,42.9],boost:1.3,shortBoost:1.5},
+  ],
   // the world pane is mostly ocean, so only the crowded chains get a box; the rest are reached by zooming
   World:[
     {id:"antilles",label:"Lesser Antilles",short:"Antilles",box:[-64.8,9.2,-57.8,18.9]},

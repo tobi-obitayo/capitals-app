@@ -1,18 +1,22 @@
 import {useEffect,useRef,useState} from "react";
-import {loadWorld50,peekWorld50,type World} from "../geo";
+import {loadMap,peekMap,type World} from "../geo";
 import {drawMini,hitMini,sceneFor} from "../map/mini";
 import type {Scene} from "../map/scene";
-import type {Scope} from "../data";
+import {US,type Scope} from "../data";
 
-export function useWorld50():World|null{
-  const [w,setW]=useState<World|null>(peekWorld50());
+/** the detailed map for a scope: the world's countries, or the US states */
+export function useWorld50(cn:Scope):World|null{
+  const [w,setW]=useState<World|null>(()=>peekMap(cn));
   useEffect(()=>{
     let alive=true;
-    if(!w)loadWorld50().then(x=>{if(alive)setW(x)});
+    if(!w)loadMap(cn).then(x=>{if(alive)setW(x)});
     return()=>{alive=false};
-  },[w]);
+  },[w,cn]);
   return w;
 }
+
+/** the US map keeps this strip clear: Alaska and Hawaii sit bottom left, where the legend is */
+const LEGEND_H=44;
 
 interface Props{
   cn:Scope;
@@ -37,7 +41,7 @@ interface Props{
 export function DrillMap({cn,fill,hl,emph=null,onHover,onTap,onPick,bottomPad=0,showLegend,children}:Props){
   const wrap=useRef<HTMLDivElement>(null);
   const cv=useRef<HTMLCanvasElement>(null);
-  const world=useWorld50();
+  const world=useWorld50(cn);
   const legend=showLegend??!!children;
   const latest=useRef({cn,fill,hl,emph,world,legend,bottomPad});
   latest.current={cn,fill,hl,emph,world,legend,bottomPad};
@@ -62,7 +66,7 @@ export function DrillMap({cn,fill,hl,emph=null,onHover,onTap,onPick,bottomPad=0,
       const bottom=Math.max(0,pad);
       if(lg)reserved.push({x:0,y:r.height-64-bottom,w:Math.min(r.width,400),h:64});
       if(bottom>0)reserved.push({x:0,y:r.height-bottom,w:r.width,h:bottom});
-      sceneRef.current={key,scene:sceneFor(wd,r.width,r.height,{cn:c,reserved,fitBottom:bottom})};
+      sceneRef.current={key,scene:sceneFor(wd,r.width,r.height,{cn:c,reserved,fitBottom:c===US&&lg?bottom+LEGEND_H:bottom})};
     }
     drawMini(ctx,r.width,r.height,wd,{cn:c,fill:f,hl:h,emph:e},sceneRef.current.scene);
   };

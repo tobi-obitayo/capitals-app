@@ -1,5 +1,5 @@
-import {geoAzimuthalEqualArea,geoConicEqualArea,geoNaturalEarth1,type GeoProjection} from "d3";
-import {ALL,MARK,MINI,type Scope} from "../data";
+import {geoAlbersUsa,geoAzimuthalEqualArea,geoConicEqualArea,geoNaturalEarth1,type GeoProjection} from "d3";
+import {ALL,MARK,MINI,US,type Scope} from "../data";
 import type {World} from "../geo";
 
 type LL=[number,number];
@@ -10,6 +10,8 @@ type LL=[number,number];
  */
 const PROJECTIONS:Record<Scope,()=>GeoProjection>={
   World:()=>geoNaturalEarth1(),
+  // equal-area, with Alaska and Hawaii moved in below the south-west (Alaska at about a third of its size)
+  "United States":()=>geoAlbersUsa(),
   "North America":()=>geoAzimuthalEqualArea().rotate([100,-50]).clipAngle(105),
   "South America":()=>geoAzimuthalEqualArea().rotate([60,20]).clipAngle(105),
   Africa:()=>geoAzimuthalEqualArea().rotate([-20,-5]).clipAngle(105),
@@ -49,7 +51,7 @@ export function framePoints(world:World,cn:Scope):LL[]{
     eachVertex((s.feat.geometry as any).coordinates,p=>{if(inBox(p[0],p[1]))out.push(p)});
   }
   const have=new Set(world.shapes.map(s=>s.n));
-  for(const d of ALL)if((cn==="World"||d.cn===cn)&&!have.has(d.k)&&MARK[d.k]&&inBox(MARK[d.k][0],MARK[d.k][1]))out.push(MARK[d.k]);
+  if(cn!==US)for(const d of ALL)if((cn==="World"||d.cn===cn)&&!have.has(d.k)&&MARK[d.k]&&inBox(MARK[d.k][0],MARK[d.k][1]))out.push(MARK[d.k]);
   byCn.set(cn,out);
   return out;
 }

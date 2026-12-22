@@ -50,7 +50,7 @@ export function ResetProgressDialog({open,onOpenChange}:Props){
           <div className="flex flex-col gap-2 text-center sm:text-left">
             <h2 id={titleId} className="text-lg leading-none font-semibold">Reset all progress?</h2>
             <p id={descId} className="text-sm text-muted-foreground">
-              This clears every country’s mastery in this browser. Type <span className="font-semibold text-foreground">{PHRASE}</span> to confirm.
+              This clears every country’s and US state’s mastery in this browser. Type <span className="font-semibold text-foreground">{PHRASE}</span> to confirm.
             </p>
           </div>
           <div className="grid gap-2">

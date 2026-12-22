@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState} from "react";
 import {geoPath} from "d3";
 import NumberFlow from "@number-flow/react";
-import {CONT_NAMES,dataByName,type ContinentName,type Country,type Scope} from "../data";
+import {CONT_NAMES,US,dataByName,nounOf,type ContinentName,type Country,type Scope} from "../data";
 import {MAX_POINTS,nearestPoint,points,type DailyRound} from "../daily";
 import {record} from "../progress";
 import {useSettings} from "../sets";
@@ -65,7 +65,7 @@ const RESET_BTN=44;
 
 /** Full-screen "tap the country" quiz on a pan/zoom map. */
 export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
-  const world=useWorld50();
+  const world=useWorld50(cn);
   const [order]=useState(()=>daily?[...items]:shuffle(items));
   /** the map on screen: the quiz's scope, or in the daily the world first and then the continent the player picked */
   const [mapCn,setMapCn]=useState<Scope>(cn);
@@ -124,6 +124,9 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   };
 
   const target=order[idx.current] as Country|undefined;
+  const noun=nounOf(cn).one;
+  /** the US quiz can show the capital instead of the name */
+  const byCapital=cn===US&&cfg.prompt!=="state";
   const answered=Object.keys(status.current).length;
   const okCount=Object.values(status.current).filter(s=>s==="ok").length;
 
@@ -154,7 +157,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
     flash.current={name,t0:performance.now()};dirty.current=true;
     if(cfg.hard){
       status.current[target.k]="bad";
-      say(`That's ${name}. ${target.k} marked as missed.`);
+      say(byCapital?`That's ${name}. ${target.c} is the capital of ${target.k}.`:`That's ${name}. ${target.k} marked as missed.`);
       advance();
     }else{
       say(`That's ${name}. Keep looking.`);
@@ -420,18 +423,19 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
       if(!onInset)g.dragBegin(x,y);
     };
     const move=(e:PointerEvent)=>{
-      if(!pointers.has(e.pointerId))return;
       const [x,y]=pos(e);
+      if(!pointers.has(e.pointerId)){
+        // a mouse with no button held: hovering a crowded area opens its magnifier
+        if(e.pointerType==="mouse"&&!pointers.size){hoverPt.current=[x,y];if(updateMag())dirty.current=true}
+        return;
+      }
       pointers.set(e.pointerId,{x,y});
       if(pointers.size>=2){
         const t=two();
         if(t&&pinchOk&&g.pinching())g.pinchTo(t[0].x,t[0].y,t[1].x,t[1].y);
         return;
       }
-      if(!drag){
-        if(e.pointerType==="mouse"){hoverPt.current=[x,y];if(updateMag())dirty.current=true}
-        return;
-      }
+      if(!drag)return;
       if(!drag.onInset&&!drag.moved&&Math.hypot(x-drag.x,y-drag.y)>TAP_SLOP){
         drag.moved=true;canvas.classList.add("panning");g.dragGo();
         hoverPt.current=null;
@@ -531,12 +535,12 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
           ?continentFirst
             ?mapCn==="World"?"World map. Tap the continent this city is in, or pick one below.":`Map of ${mapCn}. Tap the country this city is the capital of.`
             :`Map of ${mapCn}. Tap to drop a pin on the country this city is the capital of, then press Guess.`
-          :`Map of ${cn}. Tap the country you are asked to find.`}/>
+          :`Map of ${cn}. Tap the ${noun} ${byCapital?"this city is the capital of":"you are asked to find"}.`}/>
 
       <div className="qhud" ref={hudRef} role="region" aria-label="Quiz status">
         <div className="qh-prompt" ref={promptRef}>
-          <span className="qh-kicker">{daily?daily.kicker(idx.current):"Find"}</span>
-          <span className="qh-target" ref={nameRef} aria-live="polite">{(daily?target?.c:target?.k)??"…"}</span>
+          <span className="qh-kicker">{daily?daily.kicker(idx.current):byCapital?"Capital":"Find"}</span>
+          <span className="qh-target" ref={nameRef} aria-live="polite">{(daily||byCapital?target?.c:target?.k)??"…"}</span>
         </div>
         <div className="qh-meta">
           <b>{daily?roundLabel:progressLabel}</b>
@@ -551,7 +555,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
           {daily
             ?<button className="btn small ghost" onClick={pass} disabled={!!reveal} title="Show the answer (0 points)">Pass<span className="kbd-only"><kbd>S</kbd></span></button>
             :<>
-              <button className="btn small ghost" onClick={skip} title="Skip this country (counts as missed)">Skip<span className="kbd-only"><kbd>S</kbd></span></button>
+              <button className="btn small ghost" onClick={skip} title={`Skip this ${noun} (counts as missed)`}>Skip<span className="kbd-only"><kbd>S</kbd></span></button>
               <button className="btn small danger" onClick={()=>finishRef.current("giveup")}>Give up</button>
             </>}
         </div>
@@ -573,7 +577,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
             </span>}
           {/* the app's segmented control, laid out on a fixed grid so the buttons never move */}
           <div className="seg grid w-full max-w-[380px] grid-cols-4 shadow-sm sm:max-w-[680px] sm:grid-cols-7">
-            {(["World",...CONT_NAMES] as Scope[]).map(c=>(
+            {(["World",...CONT_NAMES] as (ContinentName|"World")[]).map(c=>(
               <button key={c} type="button" aria-pressed={mapCn===c} onClick={()=>goTo(c)}
                 className="!px-1 whitespace-nowrap">
                 {c==="World"?"World":CONT_SHORT[c]}
