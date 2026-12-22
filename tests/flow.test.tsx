@@ -4,7 +4,7 @@ import {act,cleanup,fireEvent,render,screen,waitFor} from "@testing-library/reac
 import App from "../src/App";
 import {CONT,dataByName} from "../src/data";
 import {loadWorld50} from "../src/geo";
-import {buildScene,hitTest,insetAt} from "../src/map/find";
+import {buildScene,hitTest,insetAt,panelProjection,pickMagnifier,setMagnifier} from "../src/map/find";
 import {sceneFor} from "../src/map/mini";
 import {AUTO_ADVANCE_MS} from "../src/util";
 import {clickPointFor} from "./helpers";
@@ -348,13 +348,13 @@ describe("results: list and map highlight each other",()=>{
     fireEvent.pointerLeave(row);
     expect(row.className).not.toContain("hot");
   });
-  it("hovering a country on the map marks its row (insets included)",async()=>{
+  it("hovering a country on the map marks its row (tiny islands included)",async()=>{
     await giveUpResults();
     const world=await loadWorld50();
     const scene=sceneFor(world,1440,860,{cn:"North America",reserved:[{x:0,y:860-64,w:400,h:64}]});
     const map=document.querySelector(".right")!;
     for(const name of ["Canada","Barbados"]){
-      const {p}=clickPointFor(world,scene,V1,name);
+      const {p}=clickPointFor(world,scene,V1,name,{popup:false});   // the results map has no magnifier
       fireEvent.pointerMove(map,{clientX:p[0],clientY:p[1]});
       const row=screen.getByText(name).closest("li")!;
       await waitFor(()=>expect(row.className,name).toContain("hot"));
@@ -400,7 +400,7 @@ async function sceneNow(){
 }
 async function pixelFor(name:string){
   const {world,scene}=await sceneNow();
-  return clickPointFor(world,scene,V1,name).p;
+  return clickPointFor(world,scene,V1,name,{popup:false}).p;   // these taps never hover, so no magnifier is open
 }
 const clickAt=(canvas:Element,p:[number,number])=>{
   act(()=>{
@@ -475,14 +475,27 @@ describe("find the country quiz",()=>{
     expect(screen.getAllByText("Skipped").length).toBe(1);
   });
 
-  it("can click a tiny island (Barbados) inside the Lesser Antilles inset",async()=>{
+  it("hovering the Lesser Antilles opens the magnifier, and a tiny island (Barbados) can be clicked in it",async()=>{
     const canvas=await start();
     for(let guard=0;guard<30&&target()!=="Barbados";guard++)click(/Skip/);
     expect(target()).toBe("Barbados");
     const {world,scene}=await sceneNow();
-    const hit=clickPointFor(world,scene,V1,"Barbados");
-    expect(hit.panel).toBe("antilles");
-    clickAt(canvas,[hit.p[0]+3,hit.p[1]+2]);
+    const over=panelProjection(scene.panels[0],V1)([-61,14]) as [number,number];
+    setMagnifier(scene,pickMagnifier(scene,V1,{touch:false,pt:over,current:null}));
+    const popup=scene.panels[1];
+    expect(popup.id).toBe("antilles");
+    const q=panelProjection(popup,V1)([-59.55,13.18]) as [number,number];
+    const p:[number,number]=[q[0]+popup.shift![0]+3,q[1]+popup.shift![1]+2];
+    expect(hitTest(world,scene,V1,p[0],p[1])).toBe("Barbados");
+    setMagnifier(scene,null);
+    expect(hitTest(world,scene,V1,p[0],p[1])).not.toBe("Barbados");   // so the click below only counts if the popup opened
+    const hover=([x,y]:[number,number])=>act(()=>{
+      const e=new PointerEvent("pointermove",{clientX:x,clientY:y,pointerId:1,bubbles:true});
+      Object.defineProperty(e,"pointerType",{value:"mouse"});
+      canvas.dispatchEvent(e);
+    });
+    hover(over);hover(p);
+    clickAt(canvas,p);
     // if Barbados was the last prompt the quiz has already finished on its own
     const giveUp=screen.queryByRole("button",{name:"Give up"});
     if(giveUp)fireEvent.click(giveUp);

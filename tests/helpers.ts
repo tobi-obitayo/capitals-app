@@ -12,8 +12,11 @@ function eachPoly(geom:any):[number,number][][][]{
   return[];
 }
 
-/** a screen point that really lands on `name` (inset first when the country lives in one) */
-export function clickPointFor(world:World,scene:Scene,view:View,name:string):{p:[number,number];panel:string}{
+/**
+ * a screen point that really lands on `name` (in its magnifier first when the country lives in one).
+ * `popup:false` looks on the main map only: what a player can hit while no magnifier is showing
+ */
+export function clickPointFor(world:World,scene:Scene,view:View,name:string,{popup=true}={}):{p:[number,number];panel:string}{
   const shapes=world.shapes.filter(s=>s.n===name&&shapeInScope(s,scene.cn));
   const mark=markersFor(world,scene.cn).find(m=>m.n===name)||(MARK[name]?{n:name,ll:MARK[name] as [number,number]}:null);
   const lls:[number,number][]=[];
@@ -38,7 +41,7 @@ export function clickPointFor(world:World,scene:Scene,view:View,name:string):{p:
 
   // the magnifier of a cluster first (it is shown by popping it up in a free corner), then the plain main map
   const tries:{id:string;box?:[number,number,number,number];show:()=>void}[]=[
-    ...scene.clusters.map(c=>({id:c.id,box:c.box,show:()=>{setMagnifier(scene,{id:c.id,rect:{x:scene.W-14-c.w,y:scene.H-14-c.h,w:c.w,h:c.h}})}})),
+    ...(popup?scene.clusters:[]).map(c=>({id:c.id,box:c.box,show:()=>{setMagnifier(scene,{id:c.id,rect:{x:scene.W-14-c.w,y:scene.H-14-c.h,w:c.w,h:c.h}})}})),
     {id:"main",show:()=>{setMagnifier(scene,null)}},
   ];
   for(const tr of tries){

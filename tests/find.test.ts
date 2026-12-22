@@ -27,7 +27,9 @@ describe("find the country: scene and hit testing",()=>{
   });
 
   it("touch: zooming in on the Lesser Antilles pops up a magnifier inside the pane, off the HUD",async()=>{
-    const {scene}=await setup();
+    // a phone: on a desktop-sized pane this zoom already draws the islands big enough to need no popup
+    const W=390,H=844;
+    const scene=buildScene(await loadWorld50(),"North America",W,H,{top:84});
     const P=panelProjection(scene.panels[0],V1);
     const c=P([-61,14]) as [number,number];
     const v=zoomView(V1,c[0],c[1],3);
