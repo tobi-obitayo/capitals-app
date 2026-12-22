@@ -47,11 +47,11 @@ describe("ways in",()=>{
   it("North America has a US state capitals button; other continents do not",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"4"});
-    click("US state capitals");
+    click(/^US state capitals/);
     expect(screen.getByText("US State Capitals")).toBeTruthy();
     cleanup();render(<App/>);
     fireEvent.keyDown(window,{key:"1"});
-    expect(screen.queryByRole("button",{name:"US state capitals"})).toBeNull();
+    expect(screen.queryByRole("button",{name:/^US state capitals/})).toBeNull();
   });
   it("the USA's country card offers its state capitals; other countries' do not",()=>{
     const onOpen=vi.fn();

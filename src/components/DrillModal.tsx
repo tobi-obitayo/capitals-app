@@ -1,5 +1,5 @@
 import{useEffect,useRef,useState}from"react";
-import{ArrowRightIcon,MapIcon}from"lucide-react";
+import{ArrowRightIcon}from"lucide-react";
 import{US,nounOf,type Country,type Scope}from"../data";
 import{countriesIn}from"../sets";
 import{lvl,record,stats,useProgress,type Topic}from"../progress";
@@ -16,13 +16,14 @@ import{FlagImg}from"./FlagImg";
 import{ModalShell}from"./ModalShell";
 import{SetMaker,type MakerState}from"./SetMaker";
 import{Field,GearIcon,Kbd,Seg,Switch}from"./ui";
-import{Button}from"./ui/button";
 
 const MODE_NAMES=["Flashcards","Multiple choice","Type it"]as const;
 const MODE_SHORT=["Cards","Choice","Type"]as const;
 const MOBILE_MQ="(max-width:900px)";
 /** room the bottom bar takes on the phone setup screen: the Capitals / Flags switch, then the gear, Learn and Quiz */
 const SETUP_CTA_PAD=140;
+/** the US has no Capitals / Flags switch, so its bar is one row */
+const US_CTA_PAD=82;
 const SPELL_INFO=(
   <>
     <p><b className="text-foreground">On:</b> small typos and missing accents are forgiven. Press Enter to check.</p>
@@ -224,7 +225,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
     return()=>window.removeEventListener("keydown",onKey);
   });
 
-  const s=stats(cn,topic);
+  const s=stats(cn,topic),usStats=stats(US,"states");
   const dirName=flagsOn?(c2k?"Flag → Country":"Country → Flag"):(c2k?`${noun.One} → Capital`:`Capital → ${noun.One}`);
   const sub=screen==="setup"
     ?(tab==="quiz"&&!mobile?`Quiz · ${s.total} ${noun.many}`:`${s.total} ${noun.many} · ${s.mastered} mastered · ${s.learning} learning`)
@@ -307,7 +308,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
   );
 
   const legend=screen!=="run"&&(
-    <div className="mlegend">
+    <div className={"mlegend"+(us&&setupMap?" bottom-[calc(76px+env(safe-area-inset-bottom))]!":"")}>
       {maker?(
         <>
           <span><i className="sw" style={{background:"#fff"}}/>Not in the set</span>
@@ -330,14 +331,22 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
         hideMap={screen==="run"&&(mi===2||(mobile&&flagsOn))}
         setupMap={setupMap}
         right={
-          <DrillMap cn={cn} fill={fill} hl={hl} showLegend={screen!=="run"} bottomPad={setupMap?SETUP_CTA_PAD:0}
+          <DrillMap cn={cn} fill={fill} hl={hl} showLegend={screen!=="run"} bottomPad={setupMap?us?US_CTA_PAD:SETUP_CTA_PAD:0}
             onTap={!mobile&&screen==="setup"&&!maker?()=>setMapFocus(true):undefined}
             onPick={maker&&screen==="setup"?pickOnMap:undefined}>
             {legend}
             {cn==="North America"&&screen==="setup"&&!flagsOn&&!maker&&(
-              // a press here is not a tap on the map underneath
-              <Button type="button" className="absolute right-3 top-3 z-[3] h-12 rounded-xl px-4 text-base font-semibold shadow-lg"
-                onPointerDown={e=>e.stopPropagation()} onClick={onOpenUs}><MapIcon className="size-5" aria-hidden="true"/>US state capitals<ArrowRightIcon className="size-5" aria-hidden="true"/></Button>
+              // looks like the continent list's chips; a press here is not a tap on the map underneath
+              <button type="button" className="chip absolute right-3 top-3 z-[3] min-w-[176px] shadow-sm transition-colors"
+                aria-label={`US state capitals, ${usStats.mastered} of ${usStats.total} mastered`}
+                onPointerDown={e=>e.stopPropagation()} onClick={onOpenUs}>
+                <span className="top"><span className="nm">US state capitals</span><ArrowRightIcon size={14} className="self-center" aria-hidden="true"/></span>
+                <span className="ct">{usStats.mastered} / {usStats.total} mastered</span>
+                <span className="bar">
+                  <i className="learn" style={{width:`${(usStats.mastered+usStats.learning)/usStats.total*100}%`}}/>
+                  <i style={{width:`${usStats.mastered/usStats.total*100}%`}}/>
+                </span>
+              </button>
             )}
             {setupMap&&(
               <div className="setup-cta flex-wrap">
