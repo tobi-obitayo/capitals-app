@@ -1,5 +1,6 @@
 import {DEFAULT_CFG,quizKindFor,type QuizCfg} from "./quiz";
 import type {Topic} from "./progress";
+import {isNewPlayer} from "./hints";
 
 export interface Prefs{
   /** what the drill modal teaches: capitals or flags */
@@ -30,6 +31,7 @@ export function loadPrefs():Prefs{
       return p;
     }
   }catch{/* ignore */}
-  return DEFAULT;
+  // a first drill of 10 cards; a whole continent is a lot for a first try
+  return isNewPlayer()?{...DEFAULT,batch:"rand"}:DEFAULT;
 }
 export function savePrefs(p:Prefs){try{localStorage.setItem(KEY,JSON.stringify(p))}catch{/* ignore */}}

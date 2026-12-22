@@ -43,6 +43,7 @@ describe("flag drill",()=>{
   it("the Capitals / Flags switch changes the title and the card counts",()=>{
     render(<App/>);
     openEuropeFlags();
+    fireEvent.change(screen.getByRole("combobox"),{target:{value:"all"}});
     expect(screen.getByRole("button",{name:`Start drill · ${EUROPE.length} cards`})).toBeTruthy();
     click("Capitals");
     expect(screen.getByRole("heading",{name:"Europe Capitals"})).toBeTruthy();

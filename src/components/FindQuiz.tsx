@@ -5,6 +5,7 @@ import {CONT_NAMES,dataByName,type ContinentName,type Country,type Scope} from "
 import {MAX_POINTS,nearestPoint,points,type DailyRound} from "../daily";
 import {record} from "../progress";
 import {useSettings} from "../sets";
+import {finishHint,useHint} from "../hints";
 import type {World} from "../geo";
 import {buildScene,currentMagnifier,drawFind,hitTest,insetAt,MAX_ZOOM,panelProjection,pickMagnifier,setMagnifier,zoomView,type Scene,type View} from "../map/find";
 import {Gestures,type Camera} from "../map/gesture";
@@ -85,6 +86,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   const attempts=useRef<Record<string,number>>({});
   const flash=useRef<{name:string;t0:number}|null>(null);
   const finished=useRef(false);
+  const tapHint=useHint("find")&&!daily;
   const [toast,setToast]=useState<string|null>(null);
   const toastTimer=useRef<number>(0);
   /* daily mode */
@@ -146,6 +148,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   /** the player tapped `name` (a country in this continent) */
   const guess=(name:string)=>{
     if(!target||finished.current)return;
+    finishHint("find");
     if(name===target.k){
       status.current[target.k]=(attempts.current[target.k]??0)>0?"bad":"ok";
       advance();return;
@@ -560,6 +563,13 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
       {toast&&<div className="qtoast" style={{top:toastTop}} role="status">{toast}</div>}
 
       {!world&&<div className="qloading">Loading map…</div>}
+
+      {/* first quiz only; taps go through it to the map */}
+      {tapHint&&world&&(
+        <div className="pointer-events-none absolute inset-x-0 bottom-[max(16px,env(safe-area-inset-bottom))] z-20 flex justify-center px-3">
+          <span className="rounded-[10px] border border-border bg-background/95 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-sm">Tap the country on the map</span>
+        </div>
+      )}
 
       {daily&&!reveal&&(
         <nav aria-label="Continents" className="absolute inset-x-0 bottom-[max(10px,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-2 px-3">

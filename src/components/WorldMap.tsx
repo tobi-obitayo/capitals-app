@@ -32,7 +32,6 @@ interface Props{
   onPick:(cn:ContinentName)=>void;
   /** flat map, zoomed in: the country that was tapped (null clears it) */
   onCountry:(name:string|null)=>void;
-  onTouch:()=>void;
 }
 
 const HOME:[number,number,number]=[-15,-25,0];
@@ -217,7 +216,6 @@ export function WorldMap(props:Props){
     };
     const onDown=(e:PointerEvent)=>{
       if(pr.current.paused)return;
-      pr.current.onTouch();
       fling=null;samples=[];g.stop();hoverEv=null;
       const pt=local(e);
       pointers.set(e.pointerId,pt);
@@ -264,14 +262,12 @@ export function WorldMap(props:Props){
         // zoomed in: hover works on single countries
         const k=pickCountry(pt[0],pt[1]);
         setHover(null);setHoverCountry(k);showCountryLabel(k,e);
-        if(k)pr.current.onTouch();
         setCursor(k?"pointer":"grab");
         return;
       }
       setHoverCountry(null);
       const cn=pick(pt[0],pt[1]);
       setHover(cn);showLabel(cn,e);
-      if(cn)pr.current.onTouch();
       setCursor(cn?"pointer":"grab");
     };
     const onUp=(e:PointerEvent)=>{

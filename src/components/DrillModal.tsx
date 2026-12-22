@@ -8,6 +8,7 @@ import{TIMER_PRESETS,quizKindFor,type QuizCfg}from"../quiz";
 import{lvlFill}from"../map/mini";
 import{deleteSet,getSet,saveSet,setWithin,useCustomSets,type CustomSet}from"../customSets";
 import type{Prefs}from"../prefs";
+import{finishHint,useHint}from"../hints";
 import{BottomDrawer}from"./Drawer";
 import{DrillMap}from"./DrillMap";
 import{FlagImg}from"./FlagImg";
@@ -18,7 +19,7 @@ import{Field,GearIcon,Kbd,Seg,Switch}from"./ui";
 const MODE_NAMES=["Flashcards","Multiple choice","Type it"]as const;
 const MODE_SHORT=["Cards","Choice","Type"]as const;
 const MOBILE_MQ="(max-width:900px)";
-/** room the bottom bar takes on the phone setup screen: the Capitals / Flags switch, then the gear and Start button */
+/** room the bottom bar takes on the phone setup screen: the Capitals / Flags switch, then the gear, Learn and Quiz */
 const SETUP_CTA_PAD=140;
 const SPELL_INFO=(
   <>
@@ -110,6 +111,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
   /** the set maker, while it is open (it takes the place of the settings) */
   const[maker,setMaker]=useState<MakerState|null>(null);
   const inputRef=useRef<HTMLInputElement>(null);
+  const gradeHint=useHint("grade");
 
   const q=queue[i] as Country|undefined;
   /** what counts as the answer: a capital, or a country's name (flags are always answered with the name, or picked by it) */
@@ -142,7 +144,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
     if(mi===2){keepTyping(true);requestAnimationFrame(()=>keepTyping(false))}
   };
   const flip=()=>{if(mi===0&&!flipped)setFlipped(true)};
-  const gradeFlash=(ok:boolean)=>{mark(ok);next()};
+  const gradeFlash=(ok:boolean)=>{finishHint("grade");mark(ok);next()};
   const choose=(o:string)=>{if(sel!==null||!q)return;setSel(o);mark(o===answerOf(q))};
   const accepted=q?(flagsOn||!c2k?[q.k,...q.ak]:[q.c,...q.ac]):[];
   const gradeTyped=()=>{
@@ -214,7 +216,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
   const s=stats(cn,topic);
   const dirName=flagsOn?(c2k?"Flag → Country":"Country → Flag"):(c2k?"Country → Capital":"Capital → Country");
   const sub=screen==="setup"
-    ?(tab==="quiz"?`Quiz · ${s.total} countries`:`${s.total} countries · ${s.mastered} mastered · ${s.learning} learning`)
+    ?(tab==="quiz"&&!mobile?`Quiz · ${s.total} countries`:`${s.total} countries · ${s.mastered} mastered · ${s.learning} learning`)
     :`${MODE_NAMES[mi]} · ${dirName}`;
 
   const revealed=flipped||sel!==null||!!fb;
@@ -259,6 +261,14 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
     ?`Start drill · ${learnCount} cards`
     :`Start quiz · ${quizCount} countries`;
   const onStart=tab==="learn"?startLearn:startQuiz;
+
+  /** phones: Learn and Quiz side by side, each starts in one tap; the one used last is the solid one */
+  const ctaBtn=(t:Prefs["tab"],label:string,count:string,start:()=>void)=>(
+    <button type="button" className={"btn flex h-12 min-w-0 flex-col items-center justify-center gap-0 px-2 py-0 leading-tight"+(tab===t?"":" ghost")}
+      aria-label={`${label}, ${count}`} autoFocus={tab===t} onClick={start}>
+      {label}<span className="text-xs font-medium opacity-80">{count}</span>
+    </button>
+  );
 
   const topicSeg=(full:boolean)=>(
     <Seg full={full} label="Topic" value={topic} onChange={pickTopic}
@@ -319,7 +329,8 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
                 <button type="button" className="icon-btn setup-gear" aria-label="Settings" onClick={()=>setSettingsOpen(true)}>
                   <GearIcon/>
                 </button>
-                <button type="button" className="btn" autoFocus onClick={onStart}>{startLabel}</button>
+                {ctaBtn("learn","Learn",`${learnCount} cards`,()=>{if(tab!=="learn")set({tab:"learn"});startLearn()})}
+                {ctaBtn("quiz","Quiz",`${quizCount} countries`,startQuiz)}
               </div>
             )}
           </DrillMap>
@@ -369,6 +380,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onStartQuiz}:Props){
                     ?(flagPick?<FlagImg k={q.k} alt={q.k} className="w-[min(60%,240px)] ring-white/40"/>:answerOf(q))
                     :"Tap to reveal"}
                 </button>
+                {flipped&&gradeHint&&<p className="mt-3 mb-0 text-center text-sm text-muted-foreground">Did you know it?</p>}
                 {flipped&&(
                   <div className="row2" style={{marginTop:12}}>
                     <button className="btn bad" onClick={()=>gradeFlash(false)}>Missed<span className="kbd-only"><kbd>←</kbd></span></button>

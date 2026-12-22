@@ -214,9 +214,9 @@ describe("auto-check (spell check off)",()=>{
     const country=document.querySelector(".q h3")!.textContent!;
     typeIn(dataByName[country].c);
     expect(document.querySelector(".fb.ok")!.textContent).toContain("Correct!");
-    expect(screen.getByText("1 / 23")).toBeTruthy();
+    expect(screen.getByText("1 / 10")).toBeTruthy();
     act(()=>{vi.advanceTimersByTime(AUTO_ADVANCE_MS)});
-    expect(screen.getByText("2 / 23")).toBeTruthy();
+    expect(screen.getByText("2 / 10")).toBeTruthy();
     expect(document.querySelector(".fb")).toBeNull();
   });
 
@@ -544,12 +544,26 @@ describe("mobile map-first setup",()=>{
     window.matchMedia=desktopMatchMedia;
   });
 
-  it("opens as a full map with Start and gear; settings live in a drawer",()=>{
+  it("Learn and Quiz each start in one tap, and the last one used is remembered",()=>{
+    render(<App/>);
+    fireEvent.keyDown(window,{key:"1"});
+    click(/^Quiz, /);
+    expect(document.querySelector(".qhud")).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("capitals.prefs.v1")!).tab).toBe("quiz");
+    click("Exit quiz without results");
+    expect(screen.getByRole("button",{name:/^Learn, /}).className).toContain("ghost");
+    click(/^Learn, /);
+    expect(screen.getByText("1 / 10")).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("capitals.prefs.v1")!).tab).toBe("learn");
+  });
+
+  it("opens as a full map with Learn, Quiz and gear; settings live in a drawer",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"1"});
     expect(document.querySelector(".mbody.setup-map")).toBeTruthy();
     expect(screen.queryByText(/Tap the map to hide/)).toBeNull();
-    expect(screen.getByRole("button",{name:/Start (drill|quiz)/})).toBeTruthy();
+    expect(screen.getByRole("button",{name:"Learn, 10 cards"})).toBeTruthy();
+    expect(screen.getByRole("button",{name:/^Quiz, \d+ countries$/})).toBeTruthy();
     expect(screen.getByRole("button",{name:"Settings"})).toBeTruthy();
     // modals are solid on phones (the stylesheet drops the blurred backdrop at this width)
     expect(document.querySelector("dialog.modal[open]")).toBeTruthy();

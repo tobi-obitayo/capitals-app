@@ -65,7 +65,7 @@ async function main(){
     await page.keyboard.press("1");           // Africa
     await page.waitForSelector(".modal");
     await pause(1500);
-    await shot(page,"02-drill-map-africa","Continent map with Start + gear");
+    await shot(page,"02-drill-map-africa","Continent map with gear, Learn and Quiz");
 
     await page.getByRole("button",{name:"Settings",exact:true}).click();
     await pause(700);
@@ -75,10 +75,10 @@ async function main(){
     await page.getByRole("button",{name:"Find the country",exact:true}).click();
     await page.mouse.click(195,20);   // tap the backdrop above the drawer to close it
     await pause(500);
-    await page.locator(".setup-cta .btn").click();
+    await page.getByRole("button",{name:/^Quiz, /}).click();
     await page.waitForSelector(".qhud");
     await pause(1500);
-    await shot(page,"04-find-quiz-africa","Find the country: top bar, insets, controls");
+    await shot(page,"04-find-quiz-africa","Find the country: top bar, insets, controls, first-time hint");
 
     const c=page.locator(".qcanvas");
     const box=await c.boundingBox();
@@ -107,7 +107,7 @@ async function main(){
     await page.getByRole("button",{name:"Name the capital",exact:true}).click();
     await page.mouse.click(195,20);
     await pause(500);
-    await page.locator(".setup-cta .btn").click();
+    await page.getByRole("button",{name:/^Quiz, /}).click();
     await page.waitForSelector("input[type=text]");
     await page.setViewportSize(KEYBOARD_VIEW);
     await pause(600);
@@ -139,7 +139,7 @@ async function main(){
     await openSettings(page);
     await page.getByRole("button",{name:"Multiple choice",exact:true}).click();
     await closeSettings(page);
-    await page.locator(".setup-cta .btn").click();
+    await page.getByRole("button",{name:/^Learn, /}).click();
     await page.waitForSelector("[data-slot=flag] img");
     await pause(900);
     await shot(page,"09-flag-choice","Flag to country, multiple choice");
@@ -155,7 +155,7 @@ async function main(){
     await page.getByRole("button",{name:"Country → Flag",exact:true}).click();
     await page.getByRole("button",{name:"Multiple choice",exact:true}).click();
     await closeSettings(page);
-    await page.locator(".setup-cta .btn").click();
+    await page.getByRole("button",{name:/^Learn, /}).click();
     await page.waitForSelector("[data-slot=flag] img");
     await pause(900);
     await shot(page,"10-flag-grid","Country to flag, 2x2 grid of flags");
@@ -167,7 +167,7 @@ async function main(){
     await openSettings(page);
     await page.getByRole("button",{name:"Quiz",exact:true}).click();
     await closeSettings(page);
-    await page.locator(".setup-cta .btn").click();
+    await page.getByRole("button",{name:/^Quiz, /}).click();
     await page.waitForSelector("input[type=text]");
     await page.setViewportSize(KEYBOARD_VIEW);
     await pause(700);

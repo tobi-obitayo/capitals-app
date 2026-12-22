@@ -6,6 +6,7 @@ import {worldUnlocked} from "./unlock";
 import {quizKindFor,type QuizCfg,type QuizResult} from "./quiz";
 import type {Topic} from "./progress";
 import {loadPrefs,savePrefs,type Prefs} from "./prefs";
+import {finishHint,useHint} from "./hints";
 import {loadWorld50} from "./geo";
 import {WorldMap,type View} from "./components/WorldMap";
 import {Dock} from "./components/Dock";
@@ -63,7 +64,7 @@ export default function App(){
   const [dockH,setDockH]=useState(90);
   const [highlight,setHighlight]=useState<ContinentName|null>(null);
   const [overlay,setOverlay]=useState<Overlay>(()=>{const day=devDailyDay();return day?{t:"daily",day}:null});
-  const [touched,setTouched]=useState(false);
+  const continentHint=useHint("continent");
   const [country,setCountry]=useState<string|null>(null);
   const [idle,setIdle]=useState(false);
   const landscapePhone=useMedia("(orientation: landscape) and (max-height: 520px)");
@@ -76,7 +77,6 @@ export default function App(){
   prefsRef.current=prefs;
   const setPrefs=useCallback((p:Prefs)=>{prefsRef.current=p;setPrefsState(p);savePrefs(p)},[]);
 
-  useEffect(()=>{document.body.classList.toggle("touched",touched)},[touched]);
   // warm up the detailed map so drills open instantly
   useEffect(()=>{const id=setTimeout(()=>{loadWorld50()},600);return()=>clearTimeout(id)},[]);
 
@@ -94,7 +94,8 @@ export default function App(){
     if(cn===WORLD&&!worldUnlocked())return;   // World opens at 80% mastered or via the hidden circle
     const cur=prefsRef.current;
     if(topic&&topic!==cur.topic)setPrefs({...cur,topic,cfg:{...cur.cfg,kind:quizKindFor(topic,cur.cfg.kind)}});
-    closeAll();setHighlight(null);setTouched(true);setCountry(null);
+    closeAll();setHighlight(null);setCountry(null);
+    finishHint("continent");
     setOverlay({t:"drill",cn});
   },[setPrefs]);
 
@@ -108,7 +109,7 @@ export default function App(){
 
   /** today's puzzle: played once a day, so a finished one opens its results */
   const openDaily=useCallback((day=dayNumber())=>{
-    closeAll();setHighlight(null);setTouched(true);setCountry(null);
+    closeAll();setHighlight(null);setCountry(null);
     const rec=getDaily(day);
     setOverlay(rec?{t:"dailyResults",day,rec}:day===dayNumber()?{t:"daily",day}:null);
   },[]);
@@ -129,7 +130,7 @@ export default function App(){
     if(!items.length)return;
     const cns=new Set(items.map(c=>c.cn));
     const cn:Scope=cns.size===1?items[0].cn:WORLD;
-    closeAll();setHighlight(null);setTouched(true);setCountry(null);
+    closeAll();setHighlight(null);setCountry(null);
     startQuiz(cn,{...prefsRef.current.cfg,kind:topic==="flags"?"flag":"capital"},items);
   },[startQuiz]);
 
@@ -192,7 +193,7 @@ export default function App(){
     <>
       <h1 className="sr-only">Learn Capitals — world capitals on a map</h1>
       <WorldMap view={view} inset={inset} autoSpin={autoSpin} resetKey={resetKey} paused={paused}
-        highlight={highlight} onPick={openDrill} onCountry={setCountry} onTouch={()=>setTouched(true)}/>
+        highlight={highlight} onPick={openDrill} onCountry={setCountry}/>
       {country&&!paused&&<CountryCard name={country} onOpen={cn=>openDrill(cn)} onClose={()=>setCountry(null)}/>}
 
       <Toaster position="top-center"/>
@@ -220,7 +221,7 @@ export default function App(){
         </div>
       )}
 
-      <div className="hint">Tap a continent to begin</div>
+      {continentHint&&!paused&&!dockOpen&&!panelOpen&&!country&&<div className="hint">Tap a continent to begin</div>}
       {!paused&&(
         <button className={"handle"+(dockOpen?" riding":"")} aria-expanded={dockOpen}
           aria-label={dockOpen?"Hide continent list":"Show continent list"} onClick={()=>{if(dockOpen)(document.activeElement as HTMLElement|null)?.blur?.();setDockOpen(o=>!o)}}>
