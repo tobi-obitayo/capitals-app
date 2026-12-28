@@ -2,13 +2,14 @@ import {useEffect,useState} from "react";
 import NumberFlow from "@number-flow/react";
 import {toast} from "sonner";
 import {trackDaily} from "../analytics";
-import {CircleCheckIcon,CircleDotIcon,CircleMinusIcon,CircleXIcon,Share2Icon} from "lucide-react";
+import {ChevronRightIcon,CircleCheckIcon,CircleDotIcon,CircleMinusIcon,CircleXIcon,Share2Icon} from "lucide-react";
 import {dataByName} from "../data";
 import {dateOf,dayNumber,MAX_POINTS,MAX_TOTAL,puzzleFor,shareText,streak,type DailyRecord,type DailyRound} from "../daily";
 import {BAD_FILL,NONE_FILL,OK_FILL} from "../map/palette";
 import {fmtTime} from "../util";
 import {DrillMap} from "./DrillMap";
 import {ModalShell} from "./ModalShell";
+import {DailyReview} from "./DailyReview";
 import {Button} from "./ui/button";
 
 const MID_FILL="rgba(234,179,8,.6)";
@@ -51,17 +52,21 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
   const countdown=useNextIn(day);
   const nextIn=day===dayNumber()?countdown:null;
   const [hover,setHover]=useState<string|null>(null);
+  /** the round being looked back at, or null for the list */
+  const [review,setReview]=useState<number|null>(null);
   const byK=new Map(rec.rounds.map(r=>[r.k,r]));
   const fill=(n:string)=>{const r=byK.get(n);return r?fillOf(r):"#FFFFFF"};
   const dateLabel=dateOf(day).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
 
-  const row=(r:DailyRound)=>{
+  if(review!==null)return <DailyReview day={day} rounds={rec.rounds} i={review} onRound={setReview} onBack={()=>{setHover(null);setReview(null)}}/>;
+
+  const row=(r:DailyRound,i:number)=>{
     const c=dataByName[r.k];
     return(
-      <li key={r.k} tabIndex={0} className={"!grid-cols-[22px_1fr_auto]"+(hover===r.k?" hot":"")}
+      <li key={r.k} className={"!grid-cols-[22px_1fr_auto_20px]"+(hover===r.k?" hot":"")}
         onPointerEnter={e=>{if(e.pointerType!=="touch")setHover(r.k)}}
         onPointerLeave={e=>{if(e.pointerType!=="touch")setHover(h=>h===r.k?null:h)}}
-        onClick={()=>setHover(h=>h===r.k?null:r.k)}
+        onClick={()=>setReview(i)}
         onFocus={()=>setHover(r.k)} onBlur={()=>setHover(h=>h===r.k?null:h)}>
         <span className="self-center"><RoundIcon r={r}/></span>
         <span className="who">
@@ -74,6 +79,10 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
             {r.pts>=MAX_POINTS?"Right on it":r.tapped===null?"Passed":`${r.km.toLocaleString("en-US")} km off`}
           </span>
         </span>
+        <button type="button" aria-label={`See your guess for ${c?.c??r.k} on the map`}
+          className="grid h-full min-h-8 place-items-center self-center border-0 bg-transparent p-0 text-muted-foreground">
+          <ChevronRightIcon size={18} aria-hidden="true"/>
+        </button>
       </li>
     );
   };
@@ -105,6 +114,7 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
         </div>
 
         <div className="reslist">
+          <p className="m-0 text-center text-xs text-muted-foreground [@media(max-height:700px)]:hidden">Tap a round to see your guess on the map</p>
           <ul>{rec.rounds.map(row)}</ul>
         </div>
 

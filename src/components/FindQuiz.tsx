@@ -1,5 +1,4 @@
 import {useEffect,useLayoutEffect,useMemo,useReducer,useRef,useState} from "react";
-import {geoPath} from "d3";
 import NumberFlow from "@number-flow/react";
 import {CONT_NAMES,US,dataByName,nounOf,type ContinentName,type Country,type Scope} from "../data";
 import {MAX_POINTS,nearestPoint,points,type DailyRound} from "../daily";
@@ -8,6 +7,7 @@ import {useSettings} from "../sets";
 import {finishHint,useHint} from "../hints";
 import type {World} from "../geo";
 import {buildScene,currentMagnifier,drawFind,hitTest,insetAt,MAX_ZOOM,panelProjection,pickMagnifier,setMagnifier,zoomView,type Scene,type View} from "../map/find";
+import {drawGuess,frameGuess} from "../map/reveal";
 import {Gestures,type Camera} from "../map/gesture";
 import {useQuizClock,type QuizCfg,type QuizClock,type QuizResult,type Status} from "../quiz";
 import {shuffle,TAP_SLOP} from "../util";
@@ -189,15 +189,11 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   /** zoom so the answer (and the tap, if any) fit above the reveal card */
   const frame=(name:string,tap:[number,number]|null)=>{
     const sc=scene.current,shape=shapeOf(name);if(!sc||!shape)return;
-    const P0=panelProjection(sc.panels[0],{k:1,tx:0,ty:0});
-    let [[x0,y0],[x1,y1]]=geoPath(P0).bounds(shape.feat as any);
-    const p=tap&&P0(tap);
-    if(p){x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1])}
-    if(![x0,y0,x1,y1].every(Number.isFinite))return;
-    const {W,H}=size.current,top=topInset.current,pad=40,h=H-top-REVEAL_H;
-    const k=Math.max(1,Math.min(6,(W-2*pad)/Math.max(x1-x0,30),(h-2*pad)/Math.max(y1-y0,30)));
+    const {W,H}=size.current;
+    const v=frameGuess(sc,shape,{tap,at:tap&&nearestPoint(tap,shape).at},{W,H,top:topInset.current,bottom:REVEAL_H});
+    if(!v)return;
     gest.current.stop();
-    view.current={k,tx:W/2-k*(x0+x1)/2,ty:top+h/2-k*(y0+y1)/2};
+    view.current=v;
     dirty.current=true;syncZoomed();
   };
   const settle=(t:Country,r:Reveal)=>{
@@ -377,26 +373,8 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
       }
       if(rv){
         ctx.setTransform(dpr,0,0,dpr,0,0);
-        const P=panelProjection(sc.panels[0],view.current);
-        // a speck of an answer (Nauru, Tuvalu…) can't be seen even zoomed in: ring it
-        const shape=wd.shapes.find(s=>s.n===rv.k);
-        const [[bx0,by0],[bx1,by1]]=shape?geoPath(P).bounds(shape.feat as any):[[NaN,NaN],[NaN,NaN]];
-        if(Number.isFinite(bx0)&&Math.max(bx1-bx0,by1-by0)<14){
-          ctx.beginPath();ctx.arc((bx0+bx1)/2,(by0+by1)/2,13,0,Math.PI*2);
-          ctx.lineWidth=3;ctx.strokeStyle="#15803D";ctx.stroke();
-        }
-      }
-      if(rv?.tap&&rv.pts<MAX_POINTS){   // a miss: where the tap landed (a hit is already green)
-        const P=panelProjection(sc.panels[0],view.current);
-        const a=P(rv.tap),b=rv.at?P(rv.at):null;
-        if(a&&b){
-          ctx.save();ctx.setLineDash([6,5]);ctx.lineWidth=2;ctx.strokeStyle="#003057";
-          ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();ctx.restore();
-        }
-        if(a){
-          ctx.beginPath();ctx.arc(a[0],a[1],7,0,Math.PI*2);
-          ctx.fillStyle="#DC2626";ctx.fill();ctx.lineWidth=2.5;ctx.strokeStyle="#fff";ctx.stroke();
-        }
+        const right=rv.pts>=MAX_POINTS;   // a hit is already green: no marker during the game
+        drawGuess(ctx,sc,view.current,wd.shapes.find(s=>s.n===rv.k)??null,right?{tap:null,at:null}:rv,right);
       }
     };
     const hit=(wd:World,x:number,y:number):string|null=>{

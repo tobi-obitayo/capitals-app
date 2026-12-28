@@ -200,6 +200,10 @@ async function main(){
     await page.waitForSelector(".modal");
     await pause(1500);
     await shot(page,"15-daily-results","Daily results: score, rounds, share");
+    await page.getByRole("button",{name:/^See your guess for/}).first().click();
+    await pause(700);
+    await shot(page,"15b-daily-review","Daily: looking back at one round on the map");
+    await page.getByRole("button",{name:"Back to results"}).click();
     await page.getByRole("button",{name:"Back to map"}).click();
     await pause(600);
     await shot(page,"16-daily-done","Landing after playing: score and streak on the Daily button");
