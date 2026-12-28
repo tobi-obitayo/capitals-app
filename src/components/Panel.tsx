@@ -187,7 +187,7 @@ function BackupSection(){
       <div className="lbl">Back up progress
         <InfoPopover label="About backup codes">
           <p>Progress lives only in this browser. Copy a code, keep it in your notes, and paste it on another device or after clearing your data. A long one is saved as a file instead.</p>
-          <p className="mt-2">Nothing is uploaded. The backup holds your levels for countries, flags and US states, your quiz history, and your Daily results with where you tapped.</p>
+          <p className="mt-2">Making a backup uploads nothing. It holds your levels for countries, flags and US states, your quiz history, and your Daily results with where you tapped.</p>
           <p className="mt-2">Restoring adds to what is here: the higher level wins, and a Daily played twice keeps the first go.</p>
         </InfoPopover>
       </div>
@@ -260,6 +260,16 @@ function SettingsBody({onReset}:{onReset:()=>void}){
         <InfoPopover label="About continent first">
           <p>On, a tap on the Daily's world map opens that continent's map, and your next tap there is your guess.</p>
           <p className="mt-2">Off, a tap drops a pin you can move, and Guess locks it in. The continent buttons still zoom in either way.</p>
+        </InfoPopover>
+      </div>
+
+      <div className="toggle-row p-toggle">
+        <Switch on={!settings.compareOff} onChange={v=>updateSettings({compareOff:!v})} label="Compare anonymously"/>
+        <span>Compare anonymously</span>
+        <InfoPopover label="About comparing anonymously">
+          <p>On, finishing a Daily sends its number and your five round scores, so your results can say how you did against everyone else.</p>
+          <p className="mt-2">They are only added to totals: no name, account, cookie, or where you tapped. The comparison shows once 50 people have finished a puzzle.</p>
+          <p className="mt-2">Off, your scores are not sent and no comparison shows.</p>
         </InfoPopover>
       </div>
 

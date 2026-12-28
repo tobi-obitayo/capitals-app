@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef} from "react";
 import {dataByName} from "../data";
 import {clearRun,getRun,puzzleFor,ROUNDS,saveDaily,saveRun,type DailyRecord,type DailyRun} from "../daily";
 import {DEFAULT_CFG,type QuizCfg} from "../quiz";
+import {queueCompare} from "../compare";
 import {FindQuiz} from "./FindQuiz";
 import {trackDaily} from "../analytics";
 
@@ -41,6 +42,7 @@ export function DailyGame({day,onDone,onExit}:{day:number;onDone:(rec:DailyRecor
       at:Date.now(),
     };
     saveDaily(day,rec);
+    queueCompare(day);
     clearRun();
     trackDaily({name:"daily_complete",day,score:rec.total,passed:main.filter(r=>r.tapped===null).length});
     onDone(rec);

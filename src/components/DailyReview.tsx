@@ -21,8 +21,8 @@ function useMobile(){
 }
 
 /** looking back at a daily: one round at a time on the map. Phones: the map fills the screen under a card; desktop: side by side */
-export function DailyReview({day,rounds,i,onRound,onBack}:{
-  day:number;rounds:readonly DailyRound[];i:number;onRound:(i:number)=>void;onBack:()=>void;
+export function DailyReview({day,rounds,hits,i,onRound,onBack}:{
+  day:number;rounds:readonly DailyRound[];/** share of players who hit each capital, once enough have played */hits?:number[];i:number;onRound:(i:number)=>void;onBack:()=>void;
 }){
   useBack(true,onBack,LEVEL.inner);
   const mobile=useMobile();
@@ -36,7 +36,7 @@ export function DailyReview({day,rounds,i,onRound,onBack}:{
 
   const card=useRef<HTMLDivElement>(null);
   const [cardH,setCardH]=useState(200);
-  useLayoutEffect(()=>{if(mobile&&card.current)setCardH(card.current.offsetHeight+24)},[mobile,detail,city]);
+  useLayoutEffect(()=>{if(mobile&&card.current)setCardH(card.current.offsetHeight+24)},[mobile,detail,city,hits]);
 
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
@@ -63,6 +63,7 @@ export function DailyReview({day,rounds,i,onRound,onBack}:{
       <div className="mt-3 flex items-center gap-4 text-xs text-muted-foreground">
         {r.tapped&&<span className="flex items-center gap-1.5"><i className="size-2.5 rounded-full" style={{background:hit?"#003057":"#DC2626"}}/>Your guess</span>}
         <span className="flex items-center gap-1.5"><i className="size-2.5 rounded-[3px]" style={{background:"rgba(22,163,74,.62)"}}/>Answer</span>
+        {hits&&<span className="ml-auto text-right">{hits[i]}% of players hit it</span>}
       </div>
       <div className="mt-3 flex items-center gap-2">
         <Button type="button" variant="outline" className="size-11" aria-label="Previous round" disabled={i===0} onClick={()=>onRound(i-1)}><ChevronLeftIcon/></Button>

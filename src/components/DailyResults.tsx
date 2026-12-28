@@ -7,7 +7,9 @@ import {dataByName} from "../data";
 import {dateOf,dayNumber,MAX_POINTS,MAX_TOTAL,puzzleFor,shareText,streak,type DailyRecord,type DailyRound} from "../daily";
 import {BAD_FILL,NONE_FILL,OK_FILL} from "../map/palette";
 import {fmtTime} from "../util";
+import {useCompare} from "../compare";
 import {DrillMap} from "./DrillMap";
+import {InfoPopover} from "./InfoPopover";
 import {ModalShell} from "./ModalShell";
 import {DailyReview} from "./DailyReview";
 import {Button} from "./ui/button";
@@ -49,6 +51,7 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
   const theme=puzzleFor(day).theme;
   const days=streak(day);
   const text=shareText(day,rec,days);
+  const compared=useCompare(day,rec);
   const countdown=useNextIn(day);
   const nextIn=day===dayNumber()?countdown:null;
   const [hover,setHover]=useState<string|null>(null);
@@ -58,7 +61,7 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
   const fill=(n:string)=>{const r=byK.get(n);return r?fillOf(r):"#FFFFFF"};
   const dateLabel=dateOf(day).toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"});
 
-  if(review!==null)return <DailyReview day={day} rounds={rec.rounds} i={review} onRound={setReview} onBack={()=>{setHover(null);setReview(null)}}/>;
+  if(review!==null)return <DailyReview day={day} rounds={rec.rounds} hits={compared?.hits} i={review} onRound={setReview} onBack={()=>{setHover(null);setReview(null)}}/>;
 
   const row=(r:DailyRound,i:number)=>{
     const c=dataByName[r.k];
@@ -101,13 +104,22 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
       )}>
       <div className="res-wrap">
         <div className="flex flex-none flex-col items-center gap-1 text-center">
-          <div className="text-[44px] leading-none font-bold tracking-tight text-primary tabular-nums">
+          <div className="text-[44px] [@media(max-height:700px)]:text-[34px] leading-none font-bold tracking-tight text-primary tabular-nums">
             <NumberFlow value={rec.total} format={{useGrouping:true}}/>
             <span className="text-lg font-semibold text-muted-foreground"> / {MAX_TOTAL.toLocaleString("en-US")}</span>
           </div>
-          <div className="mt-2 flex gap-2" role="list" aria-label="Rounds">
+          <div className="mt-2 flex gap-2 [@media(max-height:700px)]:mt-0" role="list" aria-label="Rounds">
             {rec.rounds.map(r=><span key={r.k} role="listitem"><RoundIcon r={r} size={28}/></span>)}
           </div>
+          {compared&&(
+            <div className="mt-1 flex items-center gap-1 text-sm [@media(max-height:700px)]:-my-1 font-semibold text-primary animate-in fade-in" role="status">
+              {compared.better>0?`Better than ${compared.better}% of players`:`${compared.players.toLocaleString("en-US")} players so far`}
+              <InfoPopover label="About the comparison">
+                <p>Compared with everyone who finished this puzzle: {compared.players.toLocaleString("en-US")} so far. A tie counts as half.</p>
+                <p className="mt-2">The comparison uses only the puzzle number and your five round scores, with nothing that says who you are. You can turn it off in Settings.</p>
+              </InfoPopover>
+            </div>
+          )}
           <div className="text-sm text-muted-foreground">
             🔥 {days} day streak · {fmtTime(rec.sec)}{nextIn?` · next puzzle in ${nextIn}`:""}
           </div>

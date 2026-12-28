@@ -5,8 +5,8 @@ import type {Shape} from "./geo";
 import {THEMES,THEME_NAMES,TIERS,TIER_OF,type DailyTier,type ThemeName} from "./dailyTiers";
 
 /**
- * Daily Capitals: five capitals a day, easy to hard, the same for everyone. There is no server: the puzzle comes
- * from the date alone, and results are kept in localStorage. Everything here is pure except the store at the bottom.
+ * Daily Capitals: five capitals a day, easy to hard, the same for everyone. The puzzle comes from
+ * the date alone, with no server, and results are kept in localStorage (src/compare.ts compares scores anonymously). Everything here is pure except the store at the bottom.
  */
 
 /* ---------- day numbers ---------- */

@@ -50,7 +50,7 @@ Find the country by tapping the map, or name the capital — with timers, hard m
 
 **Mastery unlocks World**
 
-Map tint shows what you know. Answer a country correctly twice (a miss steps it back) to master it, and unlock the full world at 80% — progress stays in your browser.
+Map tint shows what you know. Answer a country correctly twice (a miss steps it back) to master it, and unlock the full world at 80% — progress stays in your browser. To show how you compare on the Daily, its number and your five round scores are sent anonymously and only added to totals (you can switch this off in Settings).
 
 </td>
 </tr>
@@ -73,6 +73,10 @@ cd capitals-app
 npm install
 npm run dev
 ```
+
+## Daily comparison (optional)
+
+`api/daily.js` is a Vercel Function that keeps anonymous totals per puzzle in Upstash Redis. Connect a Redis database to the Vercel project (it adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`) and redeploy. Without one, the Daily works the same and shows no comparison. Production, preview and local counts are kept apart.
 
 ## License
 
