@@ -22,7 +22,9 @@ beforeAll(()=>{
     (window as any).PointerEvent=class extends MouseEvent{pointerId:number;constructor(t:string,i:any={}){super(t,i);this.pointerId=i.pointerId??1}};
   }
 });
-beforeEach(()=>{localStorage.clear();lockWorld();updateSettings({set:"obs",cross:false})});
+/** a returning player: whole quizzes with a five minute limit (newcomers start with 10 and no clock: tests/fairquiz.test.tsx) */
+const RETURNING=JSON.stringify({batch:"rand"});
+beforeEach(()=>{localStorage.clear();localStorage.setItem("capitals.prefs.v1",RETURNING);lockWorld();updateSettings({set:"obs",cross:false})});
 afterEach(()=>{cleanup();vi.useRealTimers();updateSettings({set:"obs",cross:false})});
 
 const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole("button",{name}));

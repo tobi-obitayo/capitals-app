@@ -5,7 +5,7 @@ import {trackDaily} from "../analytics";
 import {CircleCheckIcon,CircleDotIcon,CircleMinusIcon,CircleXIcon,Share2Icon} from "lucide-react";
 import {dataByName} from "../data";
 import {dateOf,dayNumber,MAX_POINTS,MAX_TOTAL,puzzleFor,shareText,streak,type DailyRecord,type DailyRound} from "../daily";
-import {BAD_FILL,OK_FILL} from "../map/palette";
+import {BAD_FILL,NONE_FILL,OK_FILL} from "../map/palette";
 import {fmtTime} from "../util";
 import {DrillMap} from "./DrillMap";
 import {ModalShell} from "./ModalShell";
@@ -21,8 +21,7 @@ function RoundIcon({r,size=18}:{r:DailyRound;size?:number}){
     :[CircleXIcon,"#DC2626","Far"] as const;
   return <Icon size={size} strokeWidth={2.2} color={color} aria-label={label} role="img" className="shrink-0"/>;
 }
-const PASS_FILL="rgba(148,163,184,.5)";
-const fillOf=(r:DailyRound)=>r.pts>=MAX_POINTS?OK_FILL:r.tapped===null?PASS_FILL:r.pts>=500?MID_FILL:BAD_FILL;
+const fillOf=(r:DailyRound)=>r.pts>=MAX_POINTS?OK_FILL:r.tapped===null?NONE_FILL:r.pts>=500?MID_FILL:BAD_FILL;
 
 /** "in 5h 12m" until the next puzzle (local midnight), updated every minute */
 function useNextIn(day:number){
@@ -87,7 +86,7 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
             <span><i className="sw" style={{background:OK_FILL}}/>Right on it</span>
             <span><i className="sw" style={{background:MID_FILL}}/>Close</span>
             <span><i className="sw" style={{background:BAD_FILL}}/>Far</span>
-            {rec.rounds.some(r=>r.tapped===null)&&<span><i className="sw" style={{background:PASS_FILL}}/>Passed</span>}
+            {rec.rounds.some(r=>r.tapped===null)&&<span><i className="sw" style={{background:NONE_FILL}}/>Passed</span>}
           </div>
         </DrillMap>
       )}>

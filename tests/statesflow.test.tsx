@@ -29,7 +29,9 @@ beforeAll(async()=>{
   }
   await loadUsStates();
 });
-beforeEach(()=>{localStorage.clear();resetProgress();clearHistory();history.replaceState(null,"","/")});
+/** a returning player: whole quizzes with a five minute limit (newcomers start with 10 and no clock: tests/fairquiz.test.tsx) */
+const RETURNING=JSON.stringify({batch:"rand"});
+beforeEach(()=>{localStorage.clear();localStorage.setItem("capitals.prefs.v1",RETURNING);resetProgress();clearHistory();history.replaceState(null,"","/")});
 afterEach(cleanup);
 
 const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole("button",{name}));
@@ -105,7 +107,7 @@ describe("learn and quiz",()=>{
   it("review missed and try again keep the states, Georgia included",async()=>{
     openUs();
     click("Quiz");click("Name the capital");click(/Start quiz/);
-    click("Give up");
+    for(let n=0;n<50;n++){click("Skip");click(/^(Next|Finish)/)}
     expect(await screen.findByText("Atlanta")).toBeTruthy();
     expect(screen.queryByText("Tbilisi")).toBeNull();
     click("Review missed (50)");

@@ -5,7 +5,7 @@ import{countriesIn}from"../sets";
 import{lvl,record,stats,useProgress,type Topic}from"../progress";
 import{flagDistractors,preloadFlags,warmFlags,withFlags}from"../flags";
 import{AUTO_ADVANCE_MS,autoMatches,checkAnswer,shuffle}from"../util";
-import{TIMER_PRESETS,quizKindFor,type QuizCfg}from"../quiz";
+import{QUIZ_LENS,TIMER_PRESETS,lenFor,quizKindFor,type QuizCfg,type QuizLen}from"../quiz";
 import{lvlFill}from"../map/mini";
 import{deleteSet,getSet,saveSet,setWithin,useCustomSets,type CustomSet}from"../customSets";
 import type{Prefs}from"../prefs";
@@ -35,6 +35,12 @@ const TIMER_INFO=(
   <>
     <p>During the quiz, double-click the clock to turn the countdown into a stopwatch. Double-click again to bring the countdown back.</p>
     <p className="mt-2">A single click does nothing.</p>
+  </>
+);
+const promptInfo=(noun:string)=>(
+  <>
+    <p><b className="text-foreground">The capital:</b> find the {noun} it belongs to. Your first answer counts towards mastery.</p>
+    <p className="mt-2"><b className="text-foreground">The {noun}:</b> practice for the map. It doesn't change your progress, because it doesn't test the capital.</p>
   </>
 );
 const modeInfo=(noun:string)=>(
@@ -227,10 +233,6 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
 
   const s=stats(cn,topic),usStats=stats(US,"states");
   const dirName=flagsOn?(c2k?"Flag → Country":"Country → Flag"):(c2k?`${noun.One} → Capital`:`Capital → ${noun.One}`);
-  const sub=screen==="setup"
-    ?(tab==="quiz"&&!mobile?`Quiz · ${s.total} ${noun.many}`:`${s.total} ${noun.many} · ${s.mastered} mastered · ${s.learning} learning`)
-    :`${MODE_NAMES[mi]} · ${dirName}`;
-
   const revealed=flipped||sel!==null||!!fb;
   // never light up the answer on the map while the flag it belongs to is still the question
   const hl=screen==="run"&&q?((flagShown?revealed:c2k||revealed)?q.k:null):null;
@@ -240,8 +242,17 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
   const startLearn=()=>{const it=batchItems(cn,batch,topic);if(it.length)startRun(it)};
   /** your own set for the quiz (what is in it on this map), or null for every country */
   const quizPick=us||prefs.quizSet==="all"?null:setWithin(prefs.quizSet,itemsOf(cn,topic));
-  const quizCount=quizPick?.length??itemsOf(cn,topic).length;
-  const startQuiz=()=>{setSettingsOpen(false);onStartQuiz(cfg,quizPick??undefined)};
+  const quizPool=quizPick?.length??itemsOf(cn,topic).length;
+  const quizLen=lenFor(prefs.quizLen,quizPool);
+  const quizCount=quizLen||quizPool;
+  const startQuiz=()=>{
+    setSettingsOpen(false);
+    onStartQuiz(cfg,quizLen?shuffle(quizPick??itemsOf(cn,topic)).slice(0,quizLen):quizPick??undefined);
+  };
+
+  const sub=screen==="setup"
+    ?(tab==="quiz"&&!mobile?`Quiz · ${quizCount} ${noun.many}`:`${s.total} ${noun.many} · ${s.mastered} mastered · ${s.learning} learning`)
+    :`${MODE_NAMES[mi]} · ${dirName}`;
 
   const makerPool=itemsOf(cn,topic);
   const openMaker=(id:string|null)=>{
@@ -303,7 +314,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
       </div>
       {tab==="learn"
         ?<LearnSetup cn={cn} topic={topic} prefs={us?{...prefs,batch}:prefs} set={set} userSets={sets} onMaker={openMaker} onStart={startLearn}/>
-        :<QuizSetup cn={cn} topic={topic} cfg={cfg} setCfg={c=>set({cfg:c})} sets={sets} setId={quizPick?prefs.quizSet:"all"} count={quizCount}
+        :<QuizSetup cn={cn} topic={topic} cfg={cfg} setCfg={c=>set({cfg:c})} sets={sets} setId={quizPick?prefs.quizSet:"all"} count={quizCount} total={quizPool} len={quizLen} onLen={v=>set({quizLen:v})}
           pool={itemsOf(cn,topic)} onSet={id=>set({quizSet:id})} onMaker={openMaker} onStart={startQuiz}/>}
     </>
   );
@@ -565,9 +576,9 @@ function LearnSetup({cn,topic,prefs,set,userSets,onMaker,onStart}:{
   );
 }
 
-function QuizSetup({cn,topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onStart}:{
+function QuizSetup({cn,topic,cfg,setCfg,sets,setId,count,total,len,onLen,pool,onSet,onMaker,onStart}:{
   cn:Scope;topic:Topic;cfg:QuizCfg;setCfg:(c:QuizCfg)=>void;
-  sets:CustomSet[];setId:string;count:number;pool:Country[];onSet:(id:string)=>void;onMaker:(id:string|null)=>void;onStart:()=>void;
+  sets:CustomSet[];setId:string;count:number;/** how many there are to pick from */total:number;len:QuizLen;onLen:(v:QuizLen)=>void;pool:Country[];onSet:(id:string)=>void;onMaker:(id:string|null)=>void;onStart:()=>void;
 }){
   const us=cn===US,noun=nounOf(cn);
   // your own sets, with how many of their countries are on this map (a set with none here is not offered)
@@ -586,10 +597,17 @@ function QuizSetup({cn,topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onSt
         </Field>
       )}
 
-      {us&&cfg.kind==="find"&&(
-        <Field label="Show me">
+      {topic!=="flags"&&cfg.kind==="find"&&(
+        <Field label="Show me" info={promptInfo(noun.one)}>
           <Seg full label="Show me" value={cfg.prompt??"capital"} onChange={v=>up({prompt:v})}
-            options={[{value:"capital",label:"The capital"},{value:"state",label:"The state"}]}/>
+            options={[{value:"capital",label:"The capital"},{value:"state",label:`The ${noun.one}`}]}/>
+        </Field>
+      )}
+
+      {total>QUIZ_LENS[0]&&(
+        <Field label="How many">
+          <Seg full label="How many" value={len} onChange={onLen}
+            options={QUIZ_LENS.filter(n=>n<total).map(n=>({value:n,label:n?String(n):`All ${total}`}))}/>
         </Field>
       )}
 

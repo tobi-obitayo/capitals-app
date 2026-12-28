@@ -25,7 +25,9 @@ beforeAll(()=>{
     (window as any).PointerEvent=class extends MouseEvent{pointerId:number;constructor(t:string,i:any={}){super(t,i);this.pointerId=i.pointerId??1}};
   }
 });
-beforeEach(()=>{localStorage.clear()});
+/** a returning player: whole quizzes with a five minute limit (newcomers start with 10 and no clock: tests/fairquiz.test.tsx) */
+const RETURNING=JSON.stringify({batch:"rand"});
+beforeEach(()=>{localStorage.clear();localStorage.setItem("capitals.prefs.v1",RETURNING)});
 afterEach(()=>{cleanup();vi.useRealTimers()});
 
 const V1={k:1,tx:0,ty:0};
@@ -74,8 +76,10 @@ describe("name the capital quiz",()=>{
     expect(await screen.findByText("You gave up")).toBeTruthy();
     expect(screen.getByText("4%")).toBeTruthy();            // 1 of 23
     expect(screen.getByText(/1 of 23 correct/)).toBeTruthy();
-    expect(screen.getByText("Missed (22)")).toBeTruthy();
-    expect(screen.getAllByText("Not reached").length).toBe(22); // everything after the first answer, including the one on screen
+    expect(screen.queryByText(/^Missed \(/)).toBeNull();     // nothing was answered wrong
+    expect(screen.queryByRole("button",{name:/Review missed/})).toBeNull();
+    click("Not reached (22)");
+    expect(screen.getAllByText("Not reached",{selector:".why"}).length).toBe(22); // everything after the first answer, including the one on screen
   });
 
   it("correct answers show green, then keep the input enabled and focused",()=>{
@@ -408,7 +412,11 @@ const clickAt=(canvas:Element,p:[number,number])=>{
     fireEvent.pointerUp(canvas,{clientX:p[0],clientY:p[1],pointerId:1});
   });
 };
-const target=()=>document.querySelector(".qh-target")!.textContent!;
+/** the country being asked for: the quiz shows its capital */
+const target=()=>{
+  const cap=document.querySelector(".qh-target")!.textContent!;
+  return CONT["North America"].find(d=>d.c===cap)!.k;
+};
 
 describe("find the country quiz",()=>{
   async function start(hard=false){

@@ -435,6 +435,9 @@ body.chrome-idle .float,body.chrome-idle .handle,body.chrome-idle .hint,body.chr
 .res-cmp.best{color:var(--ok);font-weight:600}
 .res-wrap .resbar{flex:none;width:100%;max-width:none;margin-top:12px}
 .res-tabs{flex:none;margin-top:14px}
+/* three tabs fit on one line on a 320px phone: each is as wide as its label needs */
+.res-tabs .seg.full button{flex:1 1 auto;padding-inline:4px;white-space:nowrap}
+@media(max-width:480px){.res-tabs .seg.full button{font-size:13px}}
 .res-title{flex:none;margin:14px 0 0;font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .res-wrap .reslist{flex:1 1 0;min-height:72px;overflow-y:auto;margin:6px -8px 12px;padding:0 8px;scrollbar-width:thin;scrollbar-color:#D5DBE3 transparent;-webkit-overflow-scrolling:touch}
 .res-wrap .reslist ul{margin:0}

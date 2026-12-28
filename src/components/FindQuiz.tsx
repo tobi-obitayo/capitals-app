@@ -121,14 +121,18 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
     const elapsed=clockRef.current?.stop()??0;
     onFinish({
       cn,cfg,reason,elapsed,
-      items:items.map(c=>({k:c.k,status:status.current[c.k]??"unseen",attempts:attempts.current[c.k]??0})),
+      items:items.map(c=>({k:c.k,status:status.current[c.k]??((attempts.current[c.k]??0)>0?"bad":"unseen"),attempts:attempts.current[c.k]??0})),
     });
   };
 
   const target=order[idx.current] as Country|undefined;
   const noun=nounOf(cn).one;
-  /** the US quiz can show the capital instead of the name */
-  const byCapital=cn===US&&cfg.prompt!=="state";
+  /** shown the capital (the default) or the name; only the capital tests what mastery is about, so only it is recorded */
+  const byCapital=!daily&&cfg.prompt!=="state";
+  /** a country's first answer is the one that counts: later taps on the same one are not recorded */
+  const recordFirst=(k:string,ok:boolean)=>{
+    if(byCapital&&!(attempts.current[k]??0))record(k,ok,cn===US?"states":"capitals");
+  };
   const answered=Object.keys(status.current).length;
   const okCount=Object.values(status.current).filter(s=>s==="ok").length;
 
@@ -144,6 +148,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   };
   const skip=()=>{
     if(!target||finished.current)return;
+    recordFirst(target.k,false);
     status.current[target.k]="bad";
     advance();
   };
@@ -152,6 +157,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   const guess=(name:string)=>{
     if(!target||finished.current)return;
     finishHint("find");
+    recordFirst(target.k,name===target.k);
     if(name===target.k){
       status.current[target.k]=(attempts.current[target.k]??0)>0?"bad":"ok";
       advance();return;

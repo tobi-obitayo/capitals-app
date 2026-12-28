@@ -15,11 +15,17 @@ export interface QuizCfg{
   hard:boolean;
   /** name-the-capital: forgive small typos */
   spell:boolean;
-  /** find-the-state (US only): what is shown, the capital (default) or the state's name */
+  /** find on the map: what is shown, the capital (default; counts towards mastery) or the name of the country / state (practice only) */
   prompt?:"capital"|"state";
 }
 export const DEFAULT_CFG:QuizCfg={kind:"find",timerOn:true,seconds:300,hard:false,spell:true};
 export const TIMER_PRESETS=[300,600];
+
+/** how many countries a quiz asks: a random 10 or 20, or 0 for all of them */
+export type QuizLen=0|10|20;
+export const QUIZ_LENS:readonly QuizLen[]=[10,20,0];
+/** the length that applies to `total` countries: a length that would not shorten the quiz means all of them */
+export const lenFor=(len:QuizLen,total:number):QuizLen=>len<total?len:0;
 
 /** every continent has Find-the-country and Name-the-capital quizzes */
 export const QUIZ_CONTINENTS:ContinentName[]=[...CONT_NAMES];

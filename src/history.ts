@@ -1,6 +1,6 @@
 import {useSyncExternalStore} from "react";
 import {score,type QuizKind,type QuizResult} from "./quiz";
-import {US,type Scope} from "./data";
+import type {Scope} from "./data";
 import type {Topic} from "./progress";
 
 /**
@@ -20,9 +20,9 @@ export interface QuizRun{
   sec:number;
   reason:QuizResult["reason"];
   hard:boolean;
-  /** countries answered wrong or not reached */
+  /** countries answered wrong or skipped (runs saved before 27 Dec 2026 also list the ones not reached) */
   missed:string[];
-  /** find-the-state only: what was shown */
+  /** find on the map only: what was shown. World runs saved before the choice existed have none: they showed the name */
   prompt?:"capital"|"state";
 }
 
@@ -48,9 +48,12 @@ const emit=()=>listeners.forEach(l=>l());
 
 export const topicOf=(kind:QuizKind):Topic=>kind==="flag"?"flags":"capitals";
 
-/** runs are comparable when they are the same quiz: same place, kind, size, hard mode and (US) prompt */
+/** what a find quiz showed; undefined for the typed quizzes */
+const promptOf=(r:Pick<QuizRun,"kind"|"prompt">)=>r.kind==="find"?r.prompt??"state":undefined;
+
+/** runs are comparable when they are the same quiz: same place, kind, size, hard mode and prompt */
 const same=(a:Pick<QuizRun,"cn"|"kind"|"n"|"hard"|"prompt">,b:Pick<QuizRun,"cn"|"kind"|"n"|"hard"|"prompt">)=>
-  a.cn===b.cn&&a.kind===b.kind&&a.n===b.n&&a.hard===b.hard&&a.prompt===b.prompt;
+  a.cn===b.cn&&a.kind===b.kind&&a.n===b.n&&a.hard===b.hard&&promptOf(a)===promptOf(b);
 
 /** better = more right, then faster */
 const better=(a:QuizRun,b:QuizRun)=>a.ok!==b.ok?a.ok>b.ok:a.sec<b.sec;
@@ -76,8 +79,8 @@ export function toRun(r:QuizResult,at=Date.now()):QuizRun{
   return{
     at,cn:r.cn,kind:r.cfg.kind,n:total,ok,sec:Math.round(r.elapsed*10)/10,reason:r.reason,
     hard:r.cfg.kind==="find"&&r.cfg.hard,
-    missed:r.items.filter(i=>i.status!=="ok").map(i=>i.k),
-    ...(r.cn===US&&r.cfg.kind==="find"?{prompt:r.cfg.prompt??"capital"}:{}),
+    missed:r.items.filter(i=>i.status==="bad").map(i=>i.k),
+    ...(r.cfg.kind==="find"?{prompt:r.cfg.prompt??"capital"}:{}),
   };
 }
 
@@ -96,9 +99,9 @@ export const pctOf=(r:Pick<QuizRun,"ok"|"n">)=>r.n?Math.round(r.ok/r.n*100):0;
 export const KIND_NAME:Record<QuizKind,string>={find:"Find the country",capital:"Name the capital",flag:"Name the flag"};
 
 /** one id per distinct quiz (the runs `compare` treats as the same) */
-export const quizKey=(r:Pick<QuizRun,"cn"|"kind"|"n"|"hard">)=>`${r.cn}|${r.kind}|${r.n}|${r.hard?1:0}`;
-export const quizLabel=(r:Pick<QuizRun,"cn"|"kind"|"n"|"hard">)=>
-  `${r.cn} · ${KIND_NAME[r.kind]} (${r.n})${r.hard?" · Hard":""}`;
+export const quizKey=(r:Pick<QuizRun,"cn"|"kind"|"n"|"hard"|"prompt">)=>`${r.cn}|${r.kind}|${r.n}|${r.hard?1:0}${promptOf(r)==="capital"?"|capital":""}`;
+export const quizLabel=(r:Pick<QuizRun,"cn"|"kind"|"n"|"hard"|"prompt">)=>
+  `${r.cn} · ${KIND_NAME[r.kind]} (${r.n})${promptOf(r)==="capital"?" · By capital":""}${r.hard?" · Hard":""}`;
 
 /** the distinct quizzes played, most recently played first: [key, label] */
 export function quizKeys(list:readonly QuizRun[]):[string,string][]{

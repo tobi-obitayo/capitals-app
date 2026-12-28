@@ -73,6 +73,8 @@ async function main(){
 
     await page.getByRole("button",{name:"Quiz",exact:true}).click();
     await page.getByRole("button",{name:"Find the country",exact:true}).click();
+    await pause(300);
+    await shot(page,"03b-quiz-settings","Quiz settings: what is shown, how many, timer");
     await page.mouse.click(195,20);   // tap the backdrop above the drawer to close it
     await pause(500);
     await page.getByRole("button",{name:/^Quiz, /}).click();
@@ -87,6 +89,7 @@ async function main(){
     await pause(500);
     await shot(page,"05-find-quiz-zoomed","Find the country after zooming in");
 
+    for(let i=0;i<3;i++)await page.keyboard.press("s");   // three missed, the rest not reached
     await page.getByRole("button",{name:"Give up",exact:true}).click();
     await page.waitForSelector(".reslist");
     await pause(1500);
