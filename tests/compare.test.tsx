@@ -43,23 +43,33 @@ const get=(q:string)=>GET(new Request("https://x.test/api/daily?"+q));
 /** n players on `day`, the i-th with scores(i) */
 const seed=(day:number,n:number,scores:(i:number)=>number[],env="development")=>{
   for(let i=0;i<n;i++){
-    const s=scores(i),key=`${env}:daily:${day}`;
-    redis.exec([["HINCRBY",key,"n",1],["HINCRBY",key,"t:"+s.reduce((a,b)=>a+b,0),1],...s.flatMap((x,r)=>x===1000?[["HINCRBY",key,"h"+r,1]]:[])] as any);
+    const s=scores(i),key=`${env}:daily:${day}`,all=`${env}:daily:all`;
+    redis.exec([["HINCRBY",all,"n",1],["HINCRBY",all,"t:"+s.reduce((a,b)=>a+b,0),1],["HINCRBY",key,"n",1],["HINCRBY",key,"t:"+s.reduce((a,b)=>a+b,0),1],...s.flatMap((x,r)=>x===1000?[["HINCRBY",key,"h"+r,1]]:[])] as any);
   }
 };
 
 describe("the server function",()=>{
   beforeEach(()=>{vi.stubGlobal("fetch",database)});
 
-  it("shows nothing before 50 people in total, then the share beaten with ties as half",async()=>{
+  it("shows nothing before 20 scores, then the share beaten with ties as half",async()=>{
     at(NOON);
-    seed(15,48,i=>[1000,i<24?0:900,0,0,0]);
-    expect(await (await post({day:15,scores:[1000,500,0,0,0]})).json()).toEqual({players:null});
-    // 50th player: 24 below, 24 above, one tie
+    seed(15,18,i=>[1000,i<9?0:900,0,0,0]);
+    expect(await (await post({day:15,scores:[1000,500,0,0,0]})).json()).toEqual({of:null});
+    // 20th player: 9 below, 9 above, one tie
     const r=await post({day:15,scores:[1000,500,0,0,0]});
     expect(r.headers.get("cache-control")).toBe("no-store");
-    expect(await r.json()).toEqual({players:50,better:50,hits:[100,0,0,0,0]});
-    expect(await (await get("day=15&total=1500")).json()).toEqual({players:50,better:50,hits:[100,0,0,0,0]});
+    expect(await r.json()).toEqual({of:"puzzle",count:20,better:50,hits:[100,0,0,0,0]});
+    expect(await (await get("day=15&total=1500")).json()).toEqual({of:"puzzle",count:20,better:50,hits:[100,0,0,0,0]});
+  });
+  it("compares with all days' scores while this puzzle has few players, then with its own",async()=>{
+    at(NOON);
+    for(const d of [11,12,13])seed(d,6,()=>[0,0,0,0,0]);                       // 18 low scores on other days
+    expect(await (await post({day:15,scores:[900,0,0,0,0]})).json()).toEqual({of:null});
+    expect(await (await post({day:15,scores:[1000,0,0,0,0]})).json()).toEqual({of:"all",count:20,better:99,hits:null});
+    seed(15,17,()=>[1000,1000,1000,1000,1000]);
+    expect(await (await get("day=15&total=1000")).json()).toMatchObject({of:"all",count:37});
+    seed(15,1,()=>[1000,1000,1000,1000,1000]);                                 // the 20th player of this puzzle
+    expect(await (await get("day=15&total=1000")).json()).toEqual({of:"puzzle",count:20,better:5,hits:[95,90,90,90,90]});
   });
   it("never says 100%, and the last one gets 0",async()=>{
     at(NOON);seed(15,60,()=>[500,500,0,0,0]);
@@ -68,18 +78,18 @@ describe("the server function",()=>{
   });
   it("reads both shapes a database may answer with",async()=>{
     at(NOON);redis=fakeRedis({flat:false});seed(15,60,()=>[1000,0,0,0,0]);
-    expect((await (await get("day=15&total=2000")).json()).players).toBe(60);
+    expect((await (await get("day=15&total=2000")).json()).count).toBe(60);
   });
   it("stores counts and nothing else",async()=>{
     at(NOON);await post({day:15,scores:[1000,640,0,1000,212]});
-    expect(Object.fromEntries(redis.db)).toEqual({"development:daily:15":{n:1,"t:2852":1,h0:1,h3:1}});
+    expect(Object.fromEntries(redis.db)).toEqual({"development:daily:15":{n:1,"t:2852":1,h0:1,h3:1},"development:daily:all":{n:1,"t:2852":1}});
     expect(sent.length).toBe(1);
     expect(sent[0]).toMatchObject({url:"https://db.test/multi-exec",auth:"Bearer secret"});
   });
   it("keeps production, preview and local counts apart",async()=>{
     at(NOON);
     for(const env of ["production","preview"]){process.env.VERCEL_ENV=env;await post({day:15,scores:[0,0,0,0,0]})}
-    expect([...redis.db.keys()]).toEqual(["production:daily:15","preview:daily:15"]);
+    expect([...redis.db.keys()]).toEqual(["production:daily:15","production:daily:all","preview:daily:15","preview:daily:all"]);
   });
   it("takes only a puzzle that is today's somewhere in the world",async()=>{
     expect(LAUNCH_DATE).toEqual([2026,12,13]);
@@ -116,7 +126,7 @@ describe("in the app",()=>{
   const day=dayNumber();
   const rec:DailyRecord={rounds:puzzleFor(day).rounds.map((r,i)=>({k:r.k,tapped:i?[10,10] as [number,number]:null,km:i?300:0,pts:i?600:0})),total:2400,sec:50,at:Date.now()};
   let calls:{method:string;url:string;body:any}[]=[],reply:()=>Promise<Response>;
-  const good=()=>Promise.resolve(new Response(JSON.stringify({players:812,better:72,hits:[81,64,40,22,9]})));
+  const good=()=>Promise.resolve(new Response(JSON.stringify({of:"puzzle",count:812,better:72,hits:[81,64,40,22,9]})));
   beforeEach(()=>{
     calls=[];reply=good;
     vi.stubGlobal("fetch",(url:any,init:any={})=>{
@@ -159,11 +169,18 @@ describe("in the app",()=>{
     fireEvent.click(screen.getAllByRole("button",{name:/^See your guess for/})[1]);
     expect(screen.getByText("64% of players hit it")).toBeTruthy();
   });
+  it("with few players on this puzzle it says Daily scores, and leaves out who hit what",async()=>{
+    reply=()=>Promise.resolve(new Response(JSON.stringify({of:"all",count:140,better:72,hits:null})));
+    await open();
+    expect(screen.getByText("Better than 72% of Daily scores")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button",{name:/^See your guess for/})[1]);
+    expect(screen.queryByText(/of players hit it/)).toBeNull();
+  });
   it("too few players, a broken answer or no service: the results look as before",async()=>{
-    for(const r of ['{"players":null}',"<!doctype html>",'{"players":60,"better":"x","hits":[]}']){
+    for(const r of ['{"of":null}',"<!doctype html>",'{"of":"all","count":60,"better":"x","hits":null}']){
       forgetCompared();reply=()=>Promise.resolve(new Response(r));
       await open();
-      expect(screen.queryByText(/of players|players so far/)).toBeNull();
+      expect(screen.queryByText(/of players|of Daily scores|so far/)).toBeNull();
       expect(screen.getByRole("button",{name:"Share result"})).toBeTruthy();
       cleanup();
     }

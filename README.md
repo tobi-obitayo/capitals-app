@@ -76,7 +76,7 @@ npm run dev
 
 ## Daily comparison (optional)
 
-`api/daily.js` is a Vercel Function that keeps anonymous totals per puzzle in Upstash Redis. Connect a Redis database to the Vercel project (it adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`) and redeploy. Without one, the Daily works the same and shows no comparison. Production, preview and local counts are kept apart.
+`api/daily.js` is a Vercel Function that keeps anonymous totals in Upstash Redis, per puzzle and for all of them together (a puzzle with fewer than 20 players is compared with all scores). Connect a Redis database to the Vercel project (it adds `KV_REST_API_URL` and `KV_REST_API_TOKEN`) and redeploy. Without one, the Daily works the same and shows no comparison. Production, preview and local counts are kept apart.
 
 ## License
 

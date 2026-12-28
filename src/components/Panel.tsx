@@ -268,7 +268,7 @@ function SettingsBody({onReset}:{onReset:()=>void}){
         <span>Compare anonymously</span>
         <InfoPopover label="About comparing anonymously">
           <p>On, finishing a Daily sends its number and your five round scores, so your results can say how you did against everyone else.</p>
-          <p className="mt-2">They are only added to totals: no name, account, cookie, or where you tapped. The comparison shows once 50 people have finished a puzzle.</p>
+          <p className="mt-2">They are only added to totals: no name, account, cookie, or where you tapped. The comparison shows once there are 20 scores to compare with.</p>
           <p className="mt-2">Off, your scores are not sent and no comparison shows.</p>
         </InfoPopover>
       </div>

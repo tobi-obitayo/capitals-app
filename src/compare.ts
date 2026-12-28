@@ -3,16 +3,19 @@ import {MAX_TOTAL,ROUNDS,type DailyRecord} from "./daily";
 import {getSettings,useSettings} from "./sets";
 
 /**
- * "Better than 72% of players" for the Daily, without accounts. A finished puzzle sends its number and five round scores
+ * "Better than 72% of players" for the Daily (or of all Daily scores, while few have played this one), without accounts. A finished puzzle sends its number and five round scores
  * to /api/daily, once, and gets back how the total compares. Nothing says who sent it. This browser remembers what it has
  * sent; offline, or with the service down, the results simply look as they did before.
  */
 export interface Compared{
-  players:number;
-  /** share of the other players this total beats, 0-99 */
+  /** compared with everyone who finished this puzzle, or with every Daily score so far while this one has few players */
+  of:"puzzle"|"all";
+  /** how many scores that is */
+  count:number;
+  /** share of the others this total beats, 0-99 */
   better:number;
-  /** share of players who hit each round's capital, 0-100 */
-  hits:number[];
+  /** share of players who hit each round's capital, 0-100; null when compared with all scores */
+  hits:number[]|null;
 }
 
 const KEY="capitals.compare.v1";
@@ -32,8 +35,9 @@ export function queueCompare(day:number){if(!getSettings().compareOff)mark(day,P
 
 const pct=(x:unknown):x is number=>typeof x==="number"&&x>=0&&x<=100;
 const read=(x:any):Compared|null=>
-  x&&typeof x.players==="number"&&pct(x.better)&&Array.isArray(x.hits)&&x.hits.length===ROUNDS&&x.hits.every(pct)
-    ?{players:x.players,better:x.better,hits:x.hits}:null;
+  x&&(x.of==="puzzle"||x.of==="all")&&typeof x.count==="number"&&pct(x.better)
+    &&(x.hits===null||Array.isArray(x.hits)&&x.hits.length===ROUNDS&&x.hits.every(pct))
+    ?{of:x.of,count:x.count,better:x.better,hits:x.hits}:null;
 
 /** one request per day at a time: React may run the effect twice, and a result must never be counted twice */
 const running=new Map<number,Promise<Compared|null>>();

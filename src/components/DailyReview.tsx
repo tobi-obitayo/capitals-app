@@ -22,7 +22,7 @@ function useMobile(){
 
 /** looking back at a daily: one round at a time on the map. Phones: the map fills the screen under a card; desktop: side by side */
 export function DailyReview({day,rounds,hits,i,onRound,onBack}:{
-  day:number;rounds:readonly DailyRound[];/** share of players who hit each capital, once enough have played */hits?:number[];i:number;onRound:(i:number)=>void;onBack:()=>void;
+  day:number;rounds:readonly DailyRound[];/** share of players who hit each capital, once enough have played */hits?:number[]|null;i:number;onRound:(i:number)=>void;onBack:()=>void;
 }){
   useBack(true,onBack,LEVEL.inner);
   const mobile=useMobile();

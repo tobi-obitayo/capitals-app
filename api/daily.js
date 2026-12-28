@@ -3,16 +3,19 @@
  *
  *   POST /api/daily  {"day":15,"scores":[1000,640,0,1000,212]}   adds one finished puzzle, then answers like GET
  *   GET  /api/daily?day=15&total=2852                            how that total compares
- *   -> {"players":812,"better":72,"hits":[81,64,40,22,9]}  or  {"players":null} until 50 people have finished it
+ *   -> {"of":"puzzle","count":812,"better":72,"hits":[81,64,40,22,9]}   against everyone who finished this puzzle, or
+ *      {"of":"all","count":340,"better":72,"hits":null}                 against every Daily score so far, while this puzzle has
+ *                                                                       fewer than 20 players, or
+ *      {"of":null}                                                      while there are fewer than 20 scores in all
  *
- * All that is stored is counts, one hash per puzzle: n (players), t:<total> (players with that total) and h0..h4 (players
- * who hit each capital). No name, account, cookie, player id or IP address is read or saved, so nobody can be picked out.
+ * All that is stored is counts, one hash per puzzle and one for all of them: n (scores), t:<total> (scores with that total)
+ * and, per puzzle, h0..h4 (players who hit each capital). No name, account, cookie, player id or IP address is read or saved, so nobody can be picked out.
  *
  * Plain JavaScript on purpose: it then does not depend on which TypeScript version the host's builder supports.
  */
 const LAUNCH_UTC=Date.UTC(2026,11,13);      // puzzle #1; the same date as LAUNCH_DATE in src/daily.ts (tests/compare.test.tsx checks)
 const DAY=86_400_000,HOUR=3_600_000;
-const MIN_PLAYERS=50;
+const MIN=20;                               // fewer scores than this make a percentage misleading
 const ROUNDS=5,MAX=1000,MAX_MISS=900;       // a miss scores at most 900 (see points() in src/daily.ts)
 
 const json=(body,status=200,cache="no-store")=>
@@ -22,6 +25,7 @@ const dayAt=ms=>Math.floor((ms-LAUNCH_UTC)/DAY)+1;
 
 /** production, preview and local counts never mix, even in one database */
 const keyFor=day=>`${process.env.VERCEL_ENV||"development"}:daily:${day}`;
+const ALL="all";
 
 /** runs the commands as one transaction and returns their results; throws if anything went wrong */
 async function redis(commands){
@@ -44,16 +48,18 @@ function counts(raw){
 }
 
 /** the player asking is one of the counted ones, so they are left out of the comparison; ties count half */
-function compare(raw,total){
-  const c=counts(raw),n=c.n??0;
-  if(n<MIN_PLAYERS)return{players:null};
+function compare(rawPuzzle,rawAll,total){
+  const puzzle=counts(rawPuzzle),own=(puzzle.n??0)>=MIN;
+  const c=own?puzzle:counts(rawAll),n=c.n??0;
+  if(n<MIN)return{of:null};
   let below=0;
   for(const [f,v] of Object.entries(c))if(f.startsWith("t:")&&Number(f.slice(2))<total)below+=v;
   const ties=Math.max(0,(c[`t:${total}`]??0)-1);
   return{
-    players:n,
+    of:own?"puzzle":"all",
+    count:n,
     better:Math.min(99,Math.floor((below+ties/2)/(n-1)*100)),
-    hits:Array.from({length:ROUNDS},(_,i)=>Math.round((c[`h${i}`]??0)/n*100)),
+    hits:own?Array.from({length:ROUNDS},(_,i)=>Math.round((c[`h${i}`]??0)/n*100)):null,
   };
 }
 
@@ -62,8 +68,8 @@ export async function GET(request){
   const day=Number(q.get("day")||NaN),total=Number(q.get("total")||NaN);
   if(!int(day,1,dayAt(Date.now()+14*HOUR))||!int(total,0,ROUNDS*MAX))return json({error:"bad request"},400);
   try{
-    const [all]=await redis([["HGETALL",keyFor(day)]]);
-    return json(compare(all,total),200,"public, max-age=60, s-maxage=60");
+    const [puzzle,all]=await redis([["HGETALL",keyFor(day)],["HGETALL",keyFor(ALL)]]);
+    return json(compare(puzzle,all,total),200,"public, max-age=60, s-maxage=60");
   }catch{return json({error:"unavailable"},503)}
 }
 
@@ -76,13 +82,14 @@ export async function POST(request){
   // only a puzzle whose date is today somewhere in the world (UTC-12 to UTC+14)
   if(!int(day,Math.max(1,dayAt(now-12*HOUR)),dayAt(now+14*HOUR))
     ||!Array.isArray(scores)||scores.length!==ROUNDS||!scores.every(s=>s===MAX||int(s,0,MAX_MISS)))return json({error:"bad request"},400);
-  const total=scores.reduce((a,b)=>a+b,0),key=keyFor(day);
+  const total=scores.reduce((a,b)=>a+b,0),key=keyFor(day),every=keyFor(ALL);
   try{
     const out=await redis([
       ["HINCRBY",key,"n",1],["HINCRBY",key,`t:${total}`,1],
+      ["HINCRBY",every,"n",1],["HINCRBY",every,`t:${total}`,1],
       ...scores.flatMap((s,i)=>s===MAX?[["HINCRBY",key,`h${i}`,1]]:[]),
-      ["HGETALL",key],
+      ["HGETALL",key],["HGETALL",every],
     ]);
-    return json(compare(out.at(-1),total));
+    return json(compare(out.at(-2),out.at(-1),total));
   }catch{return json({error:"unavailable"},503)}
 }

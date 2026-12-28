@@ -52,6 +52,7 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
   const days=streak(day);
   const text=shareText(day,rec,days);
   const compared=useCompare(day,rec);
+  const what=compared?.of==="puzzle"?"players":"Daily scores";
   const countdown=useNextIn(day);
   const nextIn=day===dayNumber()?countdown:null;
   const [hover,setHover]=useState<string|null>(null);
@@ -113,9 +114,9 @@ export function DailyResults({day,rec,onClose}:{day:number;rec:DailyRecord;onClo
           </div>
           {compared&&(
             <div className="mt-1 flex items-center gap-1 text-sm [@media(max-height:700px)]:-my-1 font-semibold text-primary animate-in fade-in" role="status">
-              {compared.better>0?`Better than ${compared.better}% of players`:`${compared.players.toLocaleString("en-US")} players so far`}
+              {compared.better>0?`Better than ${compared.better}% of ${what}`:`${compared.count.toLocaleString("en-US")} ${what} so far`}
               <InfoPopover label="About the comparison">
-                <p>Compared with everyone who finished this puzzle: {compared.players.toLocaleString("en-US")} so far. A tie counts as half.</p>
+                <p>{compared.of==="puzzle"?`Compared with the ${compared.count.toLocaleString("en-US")} people who finished this puzzle.`:`Compared with all ${compared.count.toLocaleString("en-US")} Daily scores so far, from every day. Once 20 people have finished this puzzle, it compares you with them instead.`} A tie counts as half.</p>
                 <p className="mt-2">The comparison uses only the puzzle number and your five round scores, with nothing that says who you are. You can turn it off in Settings.</p>
               </InfoPopover>
             </div>
