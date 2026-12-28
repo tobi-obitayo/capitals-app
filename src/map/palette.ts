@@ -1,4 +1,6 @@
 export const OK_FILL="rgba(22,163,74,.62)";
+/** not answered: passed in the daily, not reached in a quiz */
+export const NONE_FILL="rgba(148,163,184,.5)";
 export const BAD_FILL="rgba(220,38,38,.55)";
 export const NAVY="#003057";
 export const GOLD="#B3A369";

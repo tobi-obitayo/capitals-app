@@ -1,7 +1,7 @@
 import {beforeAll,describe,expect,it} from "vitest";
 import {ALL,US,dataByName} from "../src/data";
 import {loadUsStates,type World} from "../src/geo";
-import {toRun,compare} from "../src/history";
+import {toRun,compare,quizKey} from "../src/history";
 import {buildScene,hitTest} from "../src/map/find";
 import {clusterOnScreen,zoomView} from "../src/map/scene";
 import {lvl,overall,record,resetProgress,stats} from "../src/progress";
@@ -85,6 +85,12 @@ describe("kept apart from the world",()=>{
     expect([byCap.prompt,byState.prompt]).toEqual(["capital","state"]);
     expect(compare(byCap,[byState]).prev).toBeNull();
     expect(compare(byCap,[toRun(r("capital"))]).prev).not.toBeNull();
-    expect("prompt" in toRun({...r(),cn:"Africa"})).toBe(false);
+    // world runs too; the ones saved before the choice existed showed the name
+    const africa=(p:"capital"|"state")=>toRun({...r(p),cn:"Africa"});
+    const {prompt:_,...old}=africa("state");
+    expect(compare(africa("state"),[old]).prev).not.toBeNull();
+    expect(compare(africa("capital"),[old]).prev).toBeNull();
+    expect(quizKey(africa("state"))).toBe(quizKey(old));
+    expect(quizKey(africa("capital"))).not.toBe(quizKey(old));
   });
 });

@@ -62,6 +62,9 @@ async function main(){
     await openAfricaDrill(page);
     await shot(page,"01-landing","World map on open");
 
+    await page.getByRole("button",{name:"Continents"}).click();
+    await pause(600);
+    await shot(page,"01b-continents","The continent list, open");
     await page.keyboard.press("1");           // Africa
     await page.waitForSelector(".modal");
     await pause(1500);
@@ -73,6 +76,11 @@ async function main(){
 
     await page.getByRole("button",{name:"Quiz",exact:true}).click();
     await page.getByRole("button",{name:"Find the country",exact:true}).click();
+    await pause(300);
+    await shot(page,"03b-quiz-settings","Quiz settings: kind and how many");
+    await page.getByRole("button",{name:/^More options/}).click();
+    await pause(300);
+    await shot(page,"03c-more-options","Quiz settings with More options open");
     await page.mouse.click(195,20);   // tap the backdrop above the drawer to close it
     await pause(500);
     await page.getByRole("button",{name:/^Quiz, /}).click();
@@ -87,7 +95,11 @@ async function main(){
     await pause(500);
     await shot(page,"05-find-quiz-zoomed","Find the country after zooming in");
 
-    await page.getByRole("button",{name:"Give up",exact:true}).click();
+    for(let i=0;i<3;i++)await page.keyboard.press("s");   // three missed, the rest not reached
+    await page.getByRole("button",{name:"Leave quiz"}).click();
+    await pause(300);
+    await shot(page,"05b-leave-quiz","The ✕ of a quiz: keep going, see results or leave");
+    await page.getByRole("button",{name:"See results"}).click();
     await page.waitForSelector(".reslist");
     await pause(1500);
     await shot(page,"07-results","Results with map");
@@ -145,13 +157,14 @@ async function main(){
     await shot(page,"09-flag-choice","Flag to country, multiple choice");
     await page.locator(".opt").last().click();   // answer with the 4th option: the layout must not scroll
     await pause(500);
-    await shot(page,"09b-flag-choice-answered","After answering with option 4 (nothing should move)");
+    await shot(page,"09b-flag-choice-answered","After answering with option 4 (nothing should move; a right answer moves on by itself)");
     await ctx.close();
   }
   {
     const {ctx,page}=await newPage();
     await openFlagsDrill(page);
     await openSettings(page);
+    await page.getByRole("button",{name:/^More options/}).click();
     await page.getByRole("button",{name:"Country → Flag",exact:true}).click();
     await page.getByRole("button",{name:"Multiple choice",exact:true}).click();
     await closeSettings(page);
@@ -197,6 +210,10 @@ async function main(){
     await page.waitForSelector(".modal");
     await pause(1500);
     await shot(page,"15-daily-results","Daily results: score, rounds, share");
+    await page.getByRole("button",{name:/^See your guess for/}).first().click();
+    await pause(700);
+    await shot(page,"15b-daily-review","Daily: looking back at one round on the map");
+    await page.getByRole("button",{name:"Back to results"}).click();
     await page.getByRole("button",{name:"Back to map"}).click();
     await pause(600);
     await shot(page,"16-daily-done","Landing after playing: score and streak on the Daily button");
@@ -214,7 +231,7 @@ async function main(){
     await pause(700);
     await page.getByRole("button",{name:"Quiz",exact:true}).click();
     await pause(300);
-    await shot(page,"18-us-settings","US states: quiz settings with Show me");
+    await shot(page,"18-us-settings","US states: quiz settings");
     await page.mouse.click(195,20);
     await pause(500);
     await page.getByRole("button",{name:/^Quiz, /}).click();
@@ -225,7 +242,7 @@ async function main(){
     await page.mouse.wheel(0,-900);
     await pause(700);
     await shot(page,"20-us-northeast","Zoomed in on the small north-eastern states");
-    await page.getByRole("button",{name:"Give up",exact:true}).click();
+    await page.getByRole("button",{name:"Leave quiz"}).click();await page.getByRole("button",{name:"See results"}).click();
     await page.waitForSelector(".reslist");
     await pause(900);
     await shot(page,"21-us-results","US states: results");

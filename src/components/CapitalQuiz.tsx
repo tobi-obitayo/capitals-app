@@ -1,6 +1,7 @@
 import {useEffect,useReducer,useRef,useState} from "react";
 import {US,type Country,type Scope} from "../data";
 import {record} from "../progress";
+import {LEVEL,useBack} from "../back";
 import {useQuizClock,type ItemResult,type QuizCfg,type QuizClock,type QuizResult} from "../quiz";
 import {AUTO_ADVANCE_MS,autoMatches,checkAnswer,shuffle} from "../util";
 import {MapIcon} from "lucide-react";
@@ -8,6 +9,7 @@ import {preloadFlags} from "../flags";
 import {FlagImg} from "./FlagImg";
 import {BAD_FILL,NAVY,OK_FILL} from "../map/palette";
 import {DrillMap} from "./DrillMap";
+import {LeaveQuiz} from "./LeaveQuiz";
 import {ModalShell} from "./ModalShell";
 import {ClockPill} from "./ui";
 import {Button} from "./ui/button";
@@ -71,6 +73,10 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
     });
   };
 
+  const [leaving,setLeaving]=useState(false);
+  const askLeave=(on:boolean)=>{setLeaving(on);clock.setPaused(on)};
+  useBack(true,()=>askLeave(true),LEVEL.inner);
+
   const q=order[i] as Country|undefined;
   const answer=q?(flags?q.k:q.c):"";
   const okCount=Object.values(res.current).filter(r=>r.status==="ok").length;
@@ -115,21 +121,21 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
   const nextRef=useRef<()=>void>(()=>{});
   nextRef.current=next;
   useEffect(()=>{
-    if(!fb?.ok)return;
+    if(!fb?.ok||leaving)return;
     const t=setTimeout(()=>nextRef.current(),AUTO_ADVANCE_MS);
     return()=>clearTimeout(t);
-  },[fb]);
+  },[fb,leaving]);
 
   useEffect(()=>{
-    if(!fb)keepTyping(false);
-  },[i,fb]);
+    if(!fb&&!leaving)keepTyping(false);   // also after "Keep going", so the keyboard comes back
+  },[i,fb,leaving]);
 
   // flags: have the next few downloaded and decoded before they come up
   useEffect(()=>{if(flags)preloadFlags(order.slice(i+1),4)},[flags,order,i]);
 
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
-      if(e.metaKey||e.ctrlKey||e.altKey)return;
+      if(leaving||e.metaKey||e.ctrlKey||e.altKey)return;
       if((e.target as HTMLElement).tagName==="INPUT")return;
       if(fb&&(e.key===" "||e.key==="Enter")){e.preventDefault();next()}
     };
@@ -145,7 +151,7 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
 
   return(
     <ModalShell title={`${cn} · ${flags?"Name the flag":"Name the capital"}`} dismissible={false} hideMap={!mapOn}
-      sub={cfg.spell?"Spell check on":"Spell check off · checks as you type"} onClose={onExit}
+      sub={cfg.spell?"Spell check on":"Spell check off · checks as you type"} onClose={()=>askLeave(true)}
       headExtra={!mobile&&(
         <Button type="button" variant="outline" size="sm" aria-pressed={showMap} onClick={toggleMap}
           onMouseDown={e=>e.preventDefault()}>
@@ -207,8 +213,9 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
 
       <div className="quiz-foot sticky-foot">
         <button className="btn small ghost" onClick={skip} disabled={!!fb}>Skip</button>
-        <button className="btn small danger" onClick={()=>finishRef.current("giveup")}>Give up</button>
       </div>
+      {leaving&&<LeaveQuiz answered={Object.keys(res.current).length} total={order.length} onKeep={()=>askLeave(false)}
+        onResults={()=>finishRef.current("giveup")} onLeave={onExit}/>}
     </ModalShell>
   );
 }

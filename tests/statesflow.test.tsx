@@ -11,6 +11,7 @@ import {buildScene,hitTest,panelProjection,pickMagnifier,setMagnifier} from "../
 import {lvl,resetProgress} from "../src/progress";
 import {STATES,stateByName} from "../src/states";
 import {clickPointFor} from "./helpers";
+import {endQuiz,moreOptions} from "./quizui";
 
 beforeAll(async()=>{
   const noop:any=new Proxy(function(){},{get:(_t,k)=>k==="canvas"?{}:noop,apply:()=>noop,set:()=>true});
@@ -29,7 +30,9 @@ beforeAll(async()=>{
   }
   await loadUsStates();
 });
-beforeEach(()=>{localStorage.clear();resetProgress();clearHistory();history.replaceState(null,"","/")});
+/** a returning player: whole quizzes with a five minute limit (newcomers start with 10 and no clock: tests/fairquiz.test.tsx) */
+const RETURNING=JSON.stringify({batch:"rand"});
+beforeEach(()=>{localStorage.clear();localStorage.setItem("capitals.prefs.v1",RETURNING);resetProgress();clearHistory();history.replaceState(null,"","/")});
 afterEach(cleanup);
 
 const click=(name:string|RegExp)=>fireEvent.click(screen.getByRole("button",{name}));
@@ -42,6 +45,7 @@ describe("ways in",()=>{
     expect(screen.getByText(/50 states · 0 mastered/)).toBeTruthy();
     expect(location.pathname).toBe("/");
     expect(screen.queryByRole("button",{name:"Flags"})).toBeNull();
+    moreOptions();
     expect(screen.queryByRole("button",{name:"Make a set"})).toBeNull();
   });
   it("North America has a US state capitals button; other continents do not",()=>{
@@ -105,12 +109,12 @@ describe("learn and quiz",()=>{
   it("review missed and try again keep the states, Georgia included",async()=>{
     openUs();
     click("Quiz");click("Name the capital");click(/Start quiz/);
-    click("Give up");
+    for(let n=0;n<50;n++){click("Skip");click(/^(Next|Finish)/)}
     expect(await screen.findByText("Atlanta")).toBeTruthy();
     expect(screen.queryByText("Tbilisi")).toBeNull();
     click("Review missed (50)");
     expect(stateByName[document.querySelector(".q h3")!.textContent!]).toBeTruthy();
-    click("Give up");click("Try again");
+    endQuiz();click("Try again");
     expect(stateByName[document.querySelector(".q h3")!.textContent!]).toBeTruthy();
   });
 
@@ -134,8 +138,8 @@ describe("learn and quiz",()=>{
     await tapState(wrong);
     expect(screen.getByRole("status").textContent).toBe(`That's ${wrong}. Keep looking.`);
     expect(document.querySelector(".qh-target")!.textContent).toBe(cap);
-    click("Give up");click("Quiz settings");
-    click("The state");click(/Start quiz/);
+    endQuiz();click("Back to United States");
+    moreOptions();click("The state");click(/Start quiz/);
     expect(stateByName[document.querySelector(".qh-target")!.textContent!]).toBeTruthy();
   });
 

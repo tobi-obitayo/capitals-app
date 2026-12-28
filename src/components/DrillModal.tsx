@@ -1,15 +1,16 @@
-import{useEffect,useRef,useState}from"react";
-import{ArrowRightIcon}from"lucide-react";
+import{useEffect,useId,useRef,useState,type ReactNode}from"react";
+import{ArrowRightIcon,ChevronDownIcon}from"lucide-react";
 import{US,nounOf,type Country,type Scope}from"../data";
 import{countriesIn}from"../sets";
 import{lvl,record,stats,useProgress,type Topic}from"../progress";
 import{flagDistractors,preloadFlags,warmFlags,withFlags}from"../flags";
 import{AUTO_ADVANCE_MS,autoMatches,checkAnswer,shuffle}from"../util";
-import{TIMER_PRESETS,quizKindFor,type QuizCfg}from"../quiz";
+import{QUIZ_LENS,TIMER_PRESETS,lenFor,quizKindFor,type QuizCfg,type QuizLen}from"../quiz";
 import{lvlFill}from"../map/mini";
 import{deleteSet,getSet,saveSet,setWithin,useCustomSets,type CustomSet}from"../customSets";
 import type{Prefs}from"../prefs";
 import{finishHint,useHint}from"../hints";
+import{LEVEL,useBack}from"../back";
 import{BottomDrawer}from"./Drawer";
 import{DrillMap}from"./DrillMap";
 import{FlagImg}from"./FlagImg";
@@ -24,6 +25,15 @@ const MOBILE_MQ="(max-width:900px)";
 const SETUP_CTA_PAD=140;
 /** the US has no Capitals / Flags switch, so its bar is one row */
 const US_CTA_PAD=82;
+/** a missed card comes back this many cards later (or at the end), and at most this many times */
+const REPEAT_GAP=4;
+const MAX_REPEATS=2;
+const REPEAT_INFO=(
+  <>
+    <p>A card you miss comes back a few cards later, up to twice, until you get it right.</p>
+    <p className="mt-2">Only your first answer counts towards your score and your progress.</p>
+  </>
+);
 const SPELL_INFO=(
   <>
     <p><b className="text-foreground">On:</b> small typos and missing accents are forgiven. Press Enter to check.</p>
@@ -35,6 +45,12 @@ const TIMER_INFO=(
   <>
     <p>During the quiz, double-click the clock to turn the countdown into a stopwatch. Double-click again to bring the countdown back.</p>
     <p className="mt-2">A single click does nothing.</p>
+  </>
+);
+const promptInfo=(noun:string)=>(
+  <>
+    <p><b className="text-foreground">The capital:</b> find the {noun} it belongs to. Your first answer counts towards mastery.</p>
+    <p className="mt-2"><b className="text-foreground">The {noun}:</b> practice for the map. It doesn't change your progress, because it doesn't test the capital.</p>
   </>
 );
 const modeInfo=(noun:string)=>(
@@ -60,7 +76,12 @@ function useMobile(){
 const itemsOf=(cn:Scope,t:Topic)=>t==="flags"?withFlags(countriesIn(cn)):countriesIn(cn);
 
 /** the saved batch is shared by every map; one that means nothing on the US map (another region, your own set, a set past the last) falls back to all */
-const usBatch=(k:string)=>["all","rand","weak"].includes(k)||(k.startsWith("r:")&&countriesIn(US).some(d=>d.r===k.slice(2)))||(k.startsWith("s:")&&+k.slice(2)*10<countriesIn(US).length)?k:"all";
+const usBatch=(k:string)=>["all","rand","rand20","weak"].includes(k)||(k.startsWith("r:")&&countriesIn(US).some(d=>d.r===k.slice(2)))||(k.startsWith("s:")&&+k.slice(2)*10<countriesIn(US).length)?k:"all";
+
+/** Learn has the quiz's lengths; as a batch they are "rand", "rand20" and "all" */
+const LEN_BATCH:Record<QuizLen,string>={10:"rand",20:"rand20",0:"all"};
+/** the length a batch stands for on a map of `total`, or null for a region, a set or the weakest ones */
+const batchLen=(k:string,total:number):QuizLen|null=>k==="all"?0:k==="rand"?lenFor(10,total):k==="rand20"?lenFor(20,total):null;
 
 /** flags: "Country to flag" has nothing to type, so Type it steps aside for Multiple choice */
 const studyMode=(p:Prefs)=>p.topic==="flags"&&p.dir==="k2c"&&p.mi===2?1:p.mi;
@@ -68,7 +89,7 @@ const studyMode=(p:Prefs)=>p.topic==="flags"&&p.dir==="k2c"&&p.mi===2?1:p.mi;
 function batchItems(cn:Scope,k:string,t:Topic):Country[]{
   const a=itemsOf(cn,t);
   if(k==="all")return a;
-  if(k==="rand")return shuffle(a).slice(0,10);
+  if(k==="rand"||k==="rand20")return shuffle(a).slice(0,k==="rand"?10:20);
   if(k==="weak")return[...a].sort((x,y)=>lvl(x.k,t)-lvl(y.k,t)||Math.random()-.5).slice(0,10);
   if(k.startsWith("r:"))return a.filter(d=>d.r===k.slice(2));
   if(k.startsWith("u:"))return setWithin(k.slice(2),a)??a;     // one of your own sets (a deleted one, or one with nothing here, means all)
@@ -120,6 +141,8 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
   const[opts,setOpts]=useState<string[]>([]);
   const[mapFocus,setMapFocus]=useState(false);
   const[settingsOpen,setSettingsOpen]=useState(false);
+  /** "More options" in the settings, shared by Learn and Quiz */
+  const[more,setMore]=useState(false);
   /** the set maker, while it is open (it takes the place of the settings) */
   const[maker,setMaker]=useState<MakerState|null>(null);
   const inputRef=useRef<HTMLInputElement>(null);
@@ -149,14 +172,29 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
     optPlan.current=flagsOn&&mi===1?sh.map(makeOpts):[];
     setQueue(sh);setI(0);setRes([]);resetCard(sh[0],0);setScreen("run");setMapFocus(false);setSettingsOpen(false);
   };
-  const mark=(ok:boolean)=>{if(!q)return;setRes(r=>[...r,{it:q,ok}]);record(q.k,ok,topic)};
-  const next=()=>{
-    if(i+1>=queue.length){setScreen("done");return}
-    setI(i+1);resetCard(queue[i+1],i+1);
+  /** this card was missed earlier in the round and is back for another go */
+  const again=!!q&&queue.indexOf(q)<i;
+  /** how many different cards have come up, this one included */
+  const seen=new Set(queue.slice(0,i+1)).size,total=new Set(queue).size;
+  /** note the answer; returns the queue, with the card put back in if it was missed */
+  const mark=(ok:boolean):Country[]=>{
+    if(!q)return queue;
+    if(!again){setRes(r=>[...r,{it:q,ok}]);record(q.k,ok,topic)}
+    if(ok||!prefs.repeat||queue.filter(c=>c===q).length>MAX_REPEATS)return queue;
+    const at=Math.min(i+REPEAT_GAP,queue.length);
+    const opt=optPlan.current;
+    if(opt.length)opt.splice(at,0,shuffle(opt[i]));
+    const longer=[...queue.slice(0,at),q,...queue.slice(at)];
+    setQueue(longer);
+    return longer;
+  };
+  const next=(list=queue)=>{
+    if(i+1>=list.length){setScreen("done");return}
+    setI(i+1);resetCard(list[i+1],i+1);
     if(mi===2){keepTyping(true);requestAnimationFrame(()=>keepTyping(false))}
   };
   const flip=()=>{if(mi===0&&!flipped)setFlipped(true)};
-  const gradeFlash=(ok:boolean)=>{finishHint("grade");mark(ok);next()};
+  const gradeFlash=(ok:boolean)=>{finishHint("grade");next(mark(ok))};
   const choose=(o:string)=>{if(sel!==null||!q)return;setSel(o);mark(o===answerOf(q))};
   const accepted=q?(flagsOn||!c2k?[q.k,...q.ak]:[q.c,...q.ac]):[];
   const gradeTyped=()=>{
@@ -176,14 +214,17 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
     if(!cfg.spell&&!fb&&autoMatches(accepted,e.target.value))gradeTyped();
   };
 
+  /** multiple choice: the picked option is the answer */
+  const right=sel!==null&&!!q&&sel===answerOf(q);
+
   // show the green "correct" state briefly, then move on while keeping the keyboard up
   const nextRef=useRef<()=>void>(()=>{});
-  nextRef.current=next;
+  nextRef.current=()=>next();
   useEffect(()=>{
-    if(screen!=="run"||mi!==2||!fb?.ok)return;
+    if(screen!=="run"||!(mi===2?fb?.ok:mi===1&&right))return;
     const t=setTimeout(()=>nextRef.current(),AUTO_ADVANCE_MS);
     return()=>clearTimeout(t);
-  },[screen,mi,fb]);
+  },[screen,mi,fb,right]);
 
   useEffect(()=>{
     if(screen==="run"&&mi===2&&!fb)keepTyping(false);
@@ -227,10 +268,6 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
 
   const s=stats(cn,topic),usStats=stats(US,"states");
   const dirName=flagsOn?(c2k?"Flag → Country":"Country → Flag"):(c2k?`${noun.One} → Capital`:`Capital → ${noun.One}`);
-  const sub=screen==="setup"
-    ?(tab==="quiz"&&!mobile?`Quiz · ${s.total} ${noun.many}`:`${s.total} ${noun.many} · ${s.mastered} mastered · ${s.learning} learning`)
-    :`${MODE_NAMES[mi]} · ${dirName}`;
-
   const revealed=flipped||sel!==null||!!fb;
   // never light up the answer on the map while the flag it belongs to is still the question
   const hl=screen==="run"&&q?((flagShown?revealed:c2k||revealed)?q.k:null):null;
@@ -240,8 +277,17 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
   const startLearn=()=>{const it=batchItems(cn,batch,topic);if(it.length)startRun(it)};
   /** your own set for the quiz (what is in it on this map), or null for every country */
   const quizPick=us||prefs.quizSet==="all"?null:setWithin(prefs.quizSet,itemsOf(cn,topic));
-  const quizCount=quizPick?.length??itemsOf(cn,topic).length;
-  const startQuiz=()=>{setSettingsOpen(false);onStartQuiz(cfg,quizPick??undefined)};
+  const quizPool=quizPick?.length??itemsOf(cn,topic).length;
+  const quizLen=lenFor(prefs.quizLen,quizPool);
+  const quizCount=quizLen||quizPool;
+  const startQuiz=()=>{
+    setSettingsOpen(false);
+    onStartQuiz(cfg,quizLen?shuffle(quizPick??itemsOf(cn,topic)).slice(0,quizLen):quizPick??undefined);
+  };
+
+  const sub=screen==="setup"
+    ?(tab==="quiz"&&!mobile?`Quiz · ${quizCount} ${noun.many}`:`${s.total} ${noun.many} · ${s.mastered} mastered · ${s.learning} learning`)
+    :`${MODE_NAMES[mi]} · ${dirName}`;
 
   const makerPool=itemsOf(cn,topic);
   const openMaker=(id:string|null)=>{
@@ -269,6 +315,10 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
   const inMaker=maker?new Set(maker.picked):null;
 
   const setupMap=mobile&&screen==="setup";
+  // the back gesture: the set maker, then the settings sheet, then a round, and only then the continent
+  useBack(screen!=="setup",()=>setScreen("setup"),LEVEL.inner);
+  useBack(setupMap&&settingsOpen,()=>{setSettingsOpen(false);setMaker(null)},LEVEL.sheet);
+  useBack(!!maker,()=>setMaker(null),LEVEL.ask);
   const startLabel=tab==="learn"
     ?`Start drill · ${learnCount} cards`
     :`Start quiz · ${quizCount} ${noun.many}`;
@@ -302,8 +352,8 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
           ]}/>
       </div>
       {tab==="learn"
-        ?<LearnSetup cn={cn} topic={topic} prefs={us?{...prefs,batch}:prefs} set={set} userSets={sets} onMaker={openMaker} onStart={startLearn}/>
-        :<QuizSetup cn={cn} topic={topic} cfg={cfg} setCfg={c=>set({cfg:c})} sets={sets} setId={quizPick?prefs.quizSet:"all"} count={quizCount}
+        ?<LearnSetup more={more} onMore={setMore} cn={cn} topic={topic} prefs={us?{...prefs,batch}:prefs} set={set} userSets={sets} onMaker={openMaker} onStart={startLearn}/>
+        :<QuizSetup more={more} onMore={setMore} cn={cn} topic={topic} cfg={cfg} setCfg={c=>set({cfg:c})} sets={sets} setId={quizPick?prefs.quizSet:"all"} count={quizCount} total={quizPool} len={quizLen} onLen={v=>set({quizLen:v})}
           pool={itemsOf(cn,topic)} onSet={id=>set({quizSet:id})} onMaker={openMaker} onStart={startQuiz}/>}
     </>
   );
@@ -331,6 +381,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
         // phones: flag rounds have no map at all, so the flag and the answer controls fit without scrolling
         hideMap={screen==="run"&&(mi===2||(mobile&&flagsOn))}
         setupMap={setupMap}
+        drill={screen==="run"&&mi!==2}
         right={
           <DrillMap cn={cn} fill={fill} hl={hl} showLegend={screen!=="run"} bottomPad={setupMap?us?US_CTA_PAD:SETUP_CTA_PAD:0}
             onTap={!mobile&&screen==="setup"&&!maker?()=>setMapFocus(true):undefined}
@@ -380,11 +431,12 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
           <>
             <div className="run-top">
               <button className="btn plain" onClick={()=>setScreen("setup")}>← Exit</button>
-              <div className="prog"><i style={{width:`${i/queue.length*100}%`}}/></div>
-              <span className="count">{i+1} / {queue.length}</span>
+              <div className="prog"><i style={{width:`${(again?seen:seen-1)/total*100}%`}}/></div>
+              <span className="count">{seen} / {total}</span>
             </div>
             <div className="q">
-              {q.r&&q.cn==="Africa"&&<span className="tag">{q.r} Africa</span>}
+              {again&&<span className="tag">Missed earlier</span>}
+              {!again&&q.r&&q.cn==="Africa"&&<span className="tag">{q.r} Africa</span>}
               {flagShown?(
                 <>
                   <div className="kind">Which country's flag is this?</div>
@@ -406,13 +458,12 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
                     ?(flagPick?<FlagImg k={q.k} alt={q.k} className="w-[min(60%,240px)] ring-white/40"/>:answerOf(q))
                     :"Tap to reveal"}
                 </button>
-                {flipped&&gradeHint&&<p className="mt-3 mb-0 text-center text-sm text-muted-foreground">Did you know it?</p>}
-                {flipped&&(
-                  <div className="row2" style={{marginTop:12}}>
+                {gradeHint&&<p style={{visibility:flipped?"visible":"hidden"}} className="mt-3 mb-0 text-center text-sm text-muted-foreground">Did you know it?</p>}
+                {/* always there, so nothing moves when the card is turned */}
+                  <div className="row2" style={{marginTop:12,visibility:flipped?"visible":"hidden"}}>
                     <button className="btn bad" onClick={()=>gradeFlash(false)}>Missed<span className="kbd-only"><kbd>←</kbd></span></button>
-                    <button className="btn ok" autoFocus onClick={()=>gradeFlash(true)}>Got it<span className="kbd-only"><kbd>→</kbd></span></button>
+                    <button className="btn ok" ref={el=>{if(el&&flipped){el.focus({preventScroll:true});el.scrollIntoView({block:"nearest"})}}} onClick={()=>gradeFlash(true)}>Got it<span className="kbd-only"><kbd>→</kbd></span></button>
                   </div>
-                )}
               </>
             )}
 
@@ -448,7 +499,9 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
                     })}
                   </div>
                 )}
-                {sel!==null&&<button className="btn" ref={el=>{if(el){el.focus({preventScroll:true});el.scrollIntoView({block:"nearest"})}}} style={{marginTop:12}} onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>}
+                {/* a right answer moves on by itself; the space is always kept, so the options never shift */}
+                <button className="btn" ref={el=>{if(el&&sel!==null&&!right){el.focus({preventScroll:true});el.scrollIntoView({block:"nearest"})}}}
+                  style={{marginTop:12,visibility:sel!==null&&!right?"visible":"hidden"}} onClick={()=>next()}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
               </>
             )}
 
@@ -465,14 +518,14 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
                   </div>
                 )}
                 {fb
-                  ?<button type="button" className="btn next-btn" ref={el=>el?.scrollIntoView({block:"nearest"})} onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
+                  ?<button type="button" className="btn next-btn" ref={el=>el?.scrollIntoView({block:"nearest"})} onClick={()=>next()}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
                   :cfg.spell&&<button type="submit" className="btn">Check<span className="kbd-only"><kbd>↵</kbd></span></button>}
               </form>
             )}
           </>
         )}
 
-        {screen==="done"&&<LearnDone res={res} topic={topic} onMissed={bad=>startRun(bad)} onRetry={()=>startRun(queue)} onNew={()=>setScreen("setup")} onClose={onClose}/>}
+        {screen==="done"&&<LearnDone res={res} topic={topic} onMissed={bad=>startRun(bad)} onRetry={()=>startRun(res.map(r=>r.it))} onNew={()=>setScreen("setup")} onClose={onClose}/>}
       </ModalShell>
 
       {setupMap&&(
@@ -482,6 +535,34 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
         </BottomDrawer>
       )}
     </>
+  );
+}
+
+/** the settings few people change, folded away; what they are set to stays readable on the button */
+function MoreOptions({open,onOpen,summary,children}:{open:boolean;onOpen:(v:boolean)=>void;summary:string[];children:ReactNode}){
+  const id=useId();
+  return(
+    <>
+      <button type="button" aria-expanded={open} aria-controls={open?id:undefined} onClick={()=>onOpen(!open)}
+        className="mb-[22px] flex min-h-12 w-full items-center justify-between gap-3 rounded-[11px] border border-border bg-background px-3.5 py-2 text-left outline-none transition-colors hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <span className="min-w-0">
+          <span className="block text-sm font-semibold text-primary">More options</span>
+          {!open&&<span className="block text-xs text-muted-foreground">{summary.join(" · ")}</span>}
+        </span>
+        <ChevronDownIcon size={18} aria-hidden="true" className={"shrink-0 text-muted-foreground transition-transform"+(open?" rotate-180":"")}/>
+      </button>
+      {open&&<div id={id} className="[&>.field:last-child]:mb-[22px]!">{children}</div>}
+    </>
+  );
+}
+
+/** 10, 20 or all; nothing is pressed while a region or a set decides how many */
+function HowMany({value,total,onChange}:{value:QuizLen|null;total:number;onChange:(v:QuizLen)=>void}){
+  return total>QUIZ_LENS[0]&&(
+    <Field label="How many">
+      <Seg full label="How many" value={value??-1} onChange={v=>onChange(v as QuizLen)}
+        options={QUIZ_LENS.filter(n=>n<total).map(n=>({value:n as number,label:n?String(n):`All ${total}`}))}/>
+    </Field>
   );
 }
 
@@ -496,7 +577,8 @@ function SetLinks({current,onMaker}:{current?:CustomSet;onMaker:(id:string|null)
   );
 }
 
-function LearnSetup({cn,topic,prefs,set,userSets,onMaker,onStart}:{
+function LearnSetup({more,onMore,cn,topic,prefs,set,userSets,onMaker,onStart}:{
+  more:boolean;onMore:(v:boolean)=>void;
   cn:Scope;topic:Topic;prefs:Prefs;set:(p:Partial<Prefs>)=>void;userSets:CustomSet[];onMaker:(id:string|null)=>void;onStart:()=>void;
 }){
   const us=cn===US,noun=nounOf(cn),flagsOn=topic==="flags";
@@ -507,11 +589,19 @@ function LearnSetup({cn,topic,prefs,set,userSets,onMaker,onStart}:{
   const regions=cn=="World"?[]:[...new Set(a.map(d=>d.r).filter(Boolean))] as string[];
   // your own sets, with how many of their countries are on this map (a set with none here is not offered)
   const mine=us?[]:userSets.map(s=>({s,n:setWithin(s.id,a)?.length??0})).filter(x=>x.n>0);
-  const valid=prefs.batch==="all"||prefs.batch==="rand"||prefs.batch==="weak"||
+  const valid=batchLen(prefs.batch,a.length)!==null||prefs.batch==="weak"||
     regions.some(r=>prefs.batch==="r:"+r)||(prefs.batch.startsWith("s:")&&+prefs.batch.slice(2)<sets)||
     mine.some(x=>prefs.batch==="u:"+x.s.id);
   const batch=valid?prefs.batch:"all";
   const count=batchItems(cn,batch,topic).length;
+  const len=batchLen(batch,a.length);
+  const region=batch.startsWith("r:")?batch.slice(2):null,mySet=mine.find(x=>batch==="u:"+x.s.id)?.s;
+  const dirs=flagsOn?{c2k:"Flag → Country",k2c:"Country → Flag"}:{c2k:`${noun.One} → Capital`,k2c:`Capital → ${noun.One}`};
+  const summary=[
+    dirs[prefs.dir],
+    len!==null?`Any ${noun.one}`:batch==="weak"?"Weakest 10":(region&&`${region} Africa`)??mySet?.name??`Set ${+batch.slice(2)+1}`,
+    ...(mi===2?[prefs.cfg.spell?"Spell check on":"Spell check off"]:[]),
+  ];
   const noType=flagsOn&&prefs.dir==="k2c";    // nothing to type when the answer is a flag
   return(
     <>
@@ -525,55 +615,68 @@ function LearnSetup({cn,topic,prefs,set,userSets,onMaker,onStart}:{
             title:idx===2&&noType?"Nothing to type when you pick the flag":undefined,
           }))}/>
       </Field>
-      {mi===2&&(
-        <Field label="Spelling" info={SPELL_INFO}>
-          <div className="toggle-row">
-            <Switch on={prefs.cfg.spell} onChange={v=>set({cfg:{...prefs.cfg,spell:v}})} label="Spell check"/>
-            <span>{prefs.cfg.spell?"Spell check on":"Spell check off"}</span>
-          </div>
+      <HowMany value={len} total={a.length} onChange={v=>set({batch:LEN_BATCH[v]})}/>
+      <Field label="Missed cards" info={REPEAT_INFO}>
+        <div className="toggle-row">
+          <Switch on={prefs.repeat} onChange={v=>set({repeat:v})} label="Bring missed cards back"/>
+          <span>Bring missed cards back</span>
+        </div>
+      </Field>
+      <MoreOptions open={more} onOpen={onMore} summary={summary}>
+        <Field label="Direction">
+          <Seg full label="Direction" value={prefs.dir} onChange={v=>set({dir:v})}
+            options={[{value:"c2k",label:dirs.c2k},{value:"k2c",label:dirs.k2c}]}/>
         </Field>
-      )}
-      <Field label="Batch">
-        <select value={batch} onChange={e=>set({batch:e.target.value})}>
-          <option value="all">All {a.length} {noun.many}</option>
-          <option value="rand">Random 10</option>
-          <option value="weak">Weakest 10 (needs practice)</option>
-          {regions.length>0&&(
-            <optgroup label="By region">
-              {regions.map(r=><option key={r} value={"r:"+r}>{r} ({a.filter(d=>d.r===r).length})</option>)}
+        <Field label={us?"Which states":"Which countries"}>
+          <select aria-label={us?"Which states":"Which countries"} value={len===null?batch:"any"} onChange={e=>set({batch:e.target.value==="any"?"rand":e.target.value})}>
+            <option value="any">Any of the {a.length} {noun.many}</option>
+            <option value="weak">Weakest 10 (needs practice)</option>
+            {regions.length>0&&(
+              <optgroup label="By region">
+                {regions.map(r=><option key={r} value={"r:"+r}>{r} ({a.filter(d=>d.r===r).length})</option>)}
+              </optgroup>
+            )}
+            <optgroup label="Sets of 10">
+              {Array.from({length:sets},(_,n)=><option key={n} value={"s:"+n}>Set {n+1} ({n*10+1}–{Math.min(a.length,n*10+10)})</option>)}
             </optgroup>
-          )}
-          <optgroup label="Sets of 10">
-            {Array.from({length:sets},(_,n)=><option key={n} value={"s:"+n}>Set {n+1} ({n*10+1}–{Math.min(a.length,n*10+10)})</option>)}
-          </optgroup>
-          {mine.length>0&&(
-            <optgroup label="My sets">
-              {mine.map(({s,n})=><option key={s.id} value={"u:"+s.id}>{s.name} ({n})</option>)}
-            </optgroup>
-          )}
-        </select>
-        {!us&&<SetLinks current={mine.find(x=>batch==="u:"+x.s.id)?.s} onMaker={onMaker}/>}
-      </Field>
-      <Field label="Direction">
-        <Seg full label="Direction" value={prefs.dir} onChange={v=>set({dir:v})}
-          options={flagsOn
-            ?[{value:"c2k",label:"Flag → Country"},{value:"k2c",label:"Country → Flag"}]
-            :[{value:"c2k",label:`${noun.One} → Capital`},{value:"k2c",label:`Capital → ${noun.One}`}]}/>
-      </Field>
+            {mine.length>0&&(
+              <optgroup label="My sets">
+                {mine.map(({s,n})=><option key={s.id} value={"u:"+s.id}>{s.name} ({n})</option>)}
+              </optgroup>
+            )}
+          </select>
+          {!us&&<SetLinks current={mySet} onMaker={onMaker}/>}
+        </Field>
+        {mi===2&&(
+          <Field label="Spelling" info={SPELL_INFO}>
+            <div className="toggle-row">
+              <Switch on={prefs.cfg.spell} onChange={v=>set({cfg:{...prefs.cfg,spell:v}})} label="Spell check"/>
+              <span>{prefs.cfg.spell?"Spell check on":"Spell check off"}</span>
+            </div>
+          </Field>
+        )}
+      </MoreOptions>
       <button className="btn" autoFocus onClick={onStart}>Start drill · {count} cards</button>
     </>
   );
 }
 
-function QuizSetup({cn,topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onStart}:{
-  cn:Scope;topic:Topic;cfg:QuizCfg;setCfg:(c:QuizCfg)=>void;
-  sets:CustomSet[];setId:string;count:number;pool:Country[];onSet:(id:string)=>void;onMaker:(id:string|null)=>void;onStart:()=>void;
+function QuizSetup({more,onMore,cn,topic,cfg,setCfg,sets,setId,count,total,len,onLen,pool,onSet,onMaker,onStart}:{
+  more:boolean;onMore:(v:boolean)=>void;cn:Scope;topic:Topic;cfg:QuizCfg;setCfg:(c:QuizCfg)=>void;
+  sets:CustomSet[];setId:string;count:number;/** how many there are to pick from */total:number;len:QuizLen;onLen:(v:QuizLen)=>void;pool:Country[];onSet:(id:string)=>void;onMaker:(id:string|null)=>void;onStart:()=>void;
 }){
   const us=cn===US,noun=nounOf(cn);
   // your own sets, with how many of their countries are on this map (a set with none here is not offered)
   const mine=sets.map(s=>({s,n:setWithin(s.id,pool)?.length??0})).filter(x=>x.n>0);
   const up=(p:Partial<QuizCfg>)=>setCfg({...cfg,...p});
   const minutes=Math.round(cfg.seconds/60);
+  const finding=topic!=="flags"&&cfg.kind==="find";
+  const mySet=mine.find(x=>x.s.id===setId)?.s;
+  const summary=[
+    cfg.timerOn?`${minutes} min limit`:"No time limit",
+    ...(finding?[cfg.prompt==="state"?`Shows the ${noun.one}`:"Shows the capital",...(cfg.hard?["Hard mode"]:[])]:[cfg.spell?"Spell check on":"Spell check off"]),
+    ...(mySet?[mySet.name]:[]),
+  ];
   const isPreset=TIMER_PRESETS.includes(cfg.seconds);
   // what is typed in the box; kept apart from the setting so "50" can be typed through "5"
   const [typed,setTyped]=useState(isPreset?"":String(minutes));
@@ -586,64 +689,66 @@ function QuizSetup({cn,topic,cfg,setCfg,sets,setId,count,pool,onSet,onMaker,onSt
         </Field>
       )}
 
-      {us&&cfg.kind==="find"&&(
-        <Field label="Show me">
-          <Seg full label="Show me" value={cfg.prompt??"capital"} onChange={v=>up({prompt:v})}
-            options={[{value:"capital",label:"The capital"},{value:"state",label:"The state"}]}/>
-        </Field>
-      )}
-
-      <Field label="Timer" info={TIMER_INFO}>
-        <div className="toggle-row">
-          <Switch on={cfg.timerOn} onChange={v=>up({timerOn:v})} label="Time limit"/>
-          <span>{cfg.timerOn?"Time limit on":"No time limit"}</span>
-        </div>
-        {cfg.timerOn&&(
-          <div className="presets">
-            {TIMER_PRESETS.map(sec=>(
-              <button key={sec} type="button" className="preset" aria-pressed={cfg.seconds===sec}
-                onClick={()=>{setTyped("");up({seconds:sec})}}>{sec/60} min</button>
-            ))}
-            <label className={"preset custom"+(isPreset?"":" on")}>
-              <input type="number" inputMode="numeric" min={1} max={180} placeholder="Other" value={typed} aria-label="Custom minutes"
-                onChange={e=>{
-                  setTyped(e.target.value);
-                  const v=Math.round(+e.target.value);
-                  if(v>=1)up({seconds:Math.min(180,v)*60});
-                }}
-                onBlur={()=>setTyped(isPreset?"":String(minutes))}/>
-              <span>min</span>
-            </label>
-          </div>
+      <HowMany value={len} total={total} onChange={onLen}/>
+      <MoreOptions open={more} onOpen={onMore} summary={summary}>
+        {topic!=="flags"&&cfg.kind==="find"&&(
+          <Field label="Show me" info={promptInfo(noun.one)}>
+            <Seg full label="Show me" value={cfg.prompt??"capital"} onChange={v=>up({prompt:v})}
+              options={[{value:"capital",label:"The capital"},{value:"state",label:`The ${noun.one}`}]}/>
+          </Field>
         )}
-      </Field>
+        <Field label="Timer" info={TIMER_INFO}>
+          <div className="toggle-row">
+            <Switch on={cfg.timerOn} onChange={v=>up({timerOn:v})} label="Time limit"/>
+            <span>{cfg.timerOn?"Time limit on":"No time limit"}</span>
+          </div>
+          {cfg.timerOn&&(
+            <div className="presets">
+              {TIMER_PRESETS.map(sec=>(
+                <button key={sec} type="button" className="preset" aria-pressed={cfg.seconds===sec}
+                  onClick={()=>{setTyped("");up({seconds:sec})}}>{sec/60} min</button>
+              ))}
+              <label className={"preset custom"+(isPreset?"":" on")}>
+                <input type="number" inputMode="numeric" min={1} max={180} placeholder="Other" value={typed} aria-label="Custom minutes"
+                  onChange={e=>{
+                    setTyped(e.target.value);
+                    const v=Math.round(+e.target.value);
+                    if(v>=1)up({seconds:Math.min(180,v)*60});
+                  }}
+                  onBlur={()=>setTyped(isPreset?"":String(minutes))}/>
+                <span>min</span>
+              </label>
+            </div>
+          )}
+        </Field>
 
-      {cfg.kind==="find"&&topic!=="flags"?(
-        <Field label="Mode" info={modeInfo(noun.one)}>
-          <div className="toggle-row">
-            <Switch on={cfg.hard} onChange={v=>up({hard:v})} label="Hard mode"/>
-            <span>{cfg.hard?"Hard mode":"Normal"}</span>
-          </div>
-        </Field>
-      ):(
-        <Field label="Spelling" info={SPELL_INFO}>
-          <div className="toggle-row">
-            <Switch on={cfg.spell} onChange={v=>up({spell:v})} label="Spell check"/>
-            <span>{cfg.spell?"Spell check on":"Spell check off"}</span>
-          </div>
-        </Field>
-      )}
-      {!us&&<Field label="Countries">
-        {mine.length>0&&(
-          <select aria-label="Countries to quiz" value={setId} onChange={e=>onSet(e.target.value)}>
-            <option value="all">All {pool.length} countries</option>
-            <optgroup label="My sets">
-              {mine.map(({s,n})=><option key={s.id} value={s.id}>{s.name} ({n})</option>)}
-            </optgroup>
-          </select>
+        {cfg.kind==="find"&&topic!=="flags"?(
+          <Field label="Mode" info={modeInfo(noun.one)}>
+            <div className="toggle-row">
+              <Switch on={cfg.hard} onChange={v=>up({hard:v})} label="Hard mode"/>
+              <span>{cfg.hard?"Hard mode":"Normal"}</span>
+            </div>
+          </Field>
+        ):(
+          <Field label="Spelling" info={SPELL_INFO}>
+            <div className="toggle-row">
+              <Switch on={cfg.spell} onChange={v=>up({spell:v})} label="Spell check"/>
+              <span>{cfg.spell?"Spell check on":"Spell check off"}</span>
+            </div>
+          </Field>
         )}
-        <SetLinks current={mine.find(x=>x.s.id===setId)?.s} onMaker={onMaker}/>
-      </Field>}
+        {!us&&<Field label="Countries">
+          {mine.length>0&&(
+            <select aria-label="Countries to quiz" value={setId} onChange={e=>onSet(e.target.value)}>
+              <option value="all">All {pool.length} countries</option>
+              <optgroup label="My sets">
+                {mine.map(({s,n})=><option key={s.id} value={s.id}>{s.name} ({n})</option>)}
+              </optgroup>
+            </select>
+          )}
+          <SetLinks current={mySet} onMaker={onMaker}/>
+        </Field>}
+      </MoreOptions>
       <button className="btn" autoFocus onClick={onStart}>Start quiz · {count} {noun.many}</button>
     </>
   );

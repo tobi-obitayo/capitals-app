@@ -7,6 +7,7 @@ import {quizKindFor,type QuizCfg,type QuizResult} from "./quiz";
 import type {Topic} from "./progress";
 import {loadPrefs,savePrefs,type Prefs} from "./prefs";
 import {finishHint,useHint} from "./hints";
+import {LEVEL,useBack} from "./back";
 import {loadWorld50} from "./geo";
 import {WorldMap,type View} from "./components/WorldMap";
 import {Dock} from "./components/Dock";
@@ -21,7 +22,9 @@ import {DailyGame} from "./components/DailyGame";
 import {DailyResults} from "./components/DailyResults";
 import {DailyButton} from "./components/DailyButton";
 import {dayNumber,getDaily,type DailyRecord} from "./daily";
+import {ChevronUpIcon,GlobeIcon,MapIcon} from "lucide-react";
 import {InfoIcon,Seg} from "./components/ui";
+import {Button} from "./components/ui/button";
 import {Toaster} from "./components/ui/sonner";
 
 const MOBILE_MQ="(max-width:900px)";
@@ -87,8 +90,10 @@ export default function App(){
     setDockH(h);
     document.documentElement.style.setProperty("--dock-h",h+"px");
   },[dockOpen]);
-  const inset=dockOpen?dockH+16+34:0;
+  const inset=dockOpen?dockH+16+52:0;   // the list, its margin, and the button riding on top
 
+  /** blurs first: a focused button inside the list would keep it open (:focus-within) */
+  const closeDock=()=>{(document.activeElement as HTMLElement|null)?.blur?.();setDockOpen(false)};
   const closeAll=()=>{setPanelOpen(false);setDockOpen(false)};
   const openDrill=useCallback((cn:Scope,topic?:Topic)=>{
     if(cn===WORLD&&!worldUnlocked())return;   // World opens at 80% mastered or via the hidden circle
@@ -132,6 +137,12 @@ export default function App(){
 
   /** back from a quiz to its continent; a practice mix under a still-locked World goes back to the map */
   const toDrill=(cn:Scope)=>setOverlay(cn===WORLD&&!worldUnlocked()?null:{t:"drill",cn});
+
+  /* the back gesture: a running quiz asks first (it handles that itself), results go to their continent, the rest to the map */
+  useBack(overlay!==null,()=>setOverlay(null));
+  useBack(overlay?.t==="results",()=>{if(overlay?.t==="results")toDrill(overlay.cn)},LEVEL.inner);
+  useBack(panelOpen,()=>setPanelOpen(false));
+  useBack(dockOpen,()=>closeDock());
 
   /** History tab: quiz the countries missed most, under their continent when they share one */
   const practice=useCallback((topic:Topic,names:string[])=>{
@@ -215,8 +226,16 @@ export default function App(){
       <AboutPanel open={panelOpen} onOpenChange={setPanelOpen} onOpen={openDrill} onHover={setHighlight} onPractice={practice} onOpenDaily={openDaily} mobile={mobile}/>
 
       <div className="float tr">
-        <Seg label="Map view" value={view} onChange={setView}
-          options={[{value:"flat",label:"Flat"},{value:"globe",label:"Globe"}]}/>
+        {mobile?(
+          // phones: one button that says what it switches to
+          <Button type="button" variant="outline" className="h-11 rounded-xl bg-background/95 px-3 font-semibold text-primary shadow-none"
+            aria-label={view==="globe"?"Switch to flat map":"Switch to globe"} onClick={()=>setView(view==="globe"?"flat":"globe")}>
+            {view==="globe"?<><MapIcon aria-hidden="true"/>Flat map</>:<><GlobeIcon aria-hidden="true"/>Globe</>}
+          </Button>
+        ):(
+          <Seg label="Map view" value={view} onChange={setView}
+            options={[{value:"flat",label:"Flat"},{value:"globe",label:"Globe"}]}/>
+        )}
       </div>
 
       {view==="globe"&&!paused&&!dockOpen&&(
@@ -232,12 +251,11 @@ export default function App(){
 
       {continentHint&&!paused&&!dockOpen&&!panelOpen&&!country&&<div className="hint">Tap a continent to begin</div>}
       {!paused&&(
-        <button className={"handle"+(dockOpen?" riding":"")} aria-expanded={dockOpen}
-          aria-label={dockOpen?"Hide continent list":"Show continent list"} onClick={()=>{if(dockOpen)(document.activeElement as HTMLElement|null)?.blur?.();setDockOpen(o=>!o)}}>
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11l5-5 5 5"/></svg>
-        </button>
+        <Button type="button" variant="outline" className={"handle h-11 rounded-xl px-4 font-semibold text-primary shadow-sm"+(dockOpen?" riding":"")}
+          aria-expanded={dockOpen} aria-controls="dock" onClick={()=>dockOpen?closeDock():setDockOpen(true)}>
+          Continents<ChevronUpIcon aria-hidden="true"/>
+        </Button>
       )}
-      {/* the handle blurs before closing: a focused button inside the list would keep it open (:focus-within) */}
       <Dock ref={dockRef} open={dockOpen&&!paused} onOpen={openDrill} onHover={setHighlight}/>
 
       {overlay?.t==="drill"&&(
@@ -266,8 +284,8 @@ export default function App(){
         <QuizResults result={overlay.result} cmp={overlay.cmp}
           onRetry={()=>startQuiz(overlay.cn,overlay.result.cfg,overlay.result.items.map(i=>itemByName(overlay.cn,i.k)!))}
           onReview={missed=>startQuiz(overlay.cn,overlay.result.cfg,missed)}
-          onSetup={()=>{setPrefs({...prefs,tab:"quiz",cfg:overlay.result.cfg});toDrill(overlay.cn)}}
-          onClose={()=>setOverlay(null)}/>
+          backTo={overlay.cn===WORLD&&!worldUnlocked()?"map":overlay.cn}
+          onBack={()=>toDrill(overlay.cn)}/>
       )}
     </>
   );

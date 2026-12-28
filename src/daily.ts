@@ -5,8 +5,8 @@ import type {Shape} from "./geo";
 import {THEMES,THEME_NAMES,TIERS,TIER_OF,type DailyTier,type ThemeName} from "./dailyTiers";
 
 /**
- * Daily Capitals: five capitals a day, easy to hard, the same for everyone. There is no server: the puzzle comes
- * from the date alone, and results are kept in localStorage. Everything here is pure except the store at the bottom.
+ * Daily Capitals: five capitals a day, easy to hard, the same for everyone. The puzzle comes from
+ * the date alone, with no server, and results are kept in localStorage (src/compare.ts compares scores anonymously). Everything here is pure except the store at the bottom.
  */
 
 /* ---------- day numbers ---------- */
@@ -196,6 +196,19 @@ export function saveDaily(day:number,rec:DailyRecord){
 export const getDaily=(day:number):DailyRecord|null=>store[day]??null;
 /** every saved result, keyed by puzzle number */
 export const getDailyAll=():DailyStore=>store;
+/** add results from a restored backup; a day played in both places keeps the first go. Returns how many days were new */
+export function mergeDaily(more:DailyStore):number{
+  const next={...store};
+  let added=0,changed=false;
+  for(const [d,rec] of Object.entries(more)){
+    const day=+d,here=next[day];
+    if(here&&here.at<=rec.at)continue;
+    if(!here)added++;
+    (next as Record<number,DailyRecord>)[day]=rec;changed=true;
+  }
+  if(changed){store=next;persist();emit()}
+  return added;
+}
 export function clearDaily(){store={};persist();emit()}
 
 const subscribe=(cb:()=>void)=>{listeners.add(cb);return()=>{listeners.delete(cb)}};

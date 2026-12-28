@@ -5,6 +5,7 @@ import App from "../src/App";
 import {CONT,dataByName,type Country} from "../src/data";
 import {flagUrl} from "../src/flags";
 import {lvl,resetProgress} from "../src/progress";
+import {endQuiz,moreOptions} from "./quizui";
 
 beforeAll(()=>{
   const noop:any=new Proxy(function(){},{get:(_t,k)=>k==="canvas"?{}:noop,apply:()=>noop,set:()=>true});
@@ -43,7 +44,7 @@ describe("flag drill",()=>{
   it("the Capitals / Flags switch changes the title and the card counts",()=>{
     render(<App/>);
     openEuropeFlags();
-    fireEvent.change(screen.getByRole("combobox"),{target:{value:"all"}});
+    click(`All ${EUROPE.length}`);
     expect(screen.getByRole("button",{name:`Start drill · ${EUROPE.length} cards`})).toBeTruthy();
     click("Capitals");
     expect(screen.getByRole("heading",{name:"Europe Capitals"})).toBeTruthy();
@@ -68,7 +69,7 @@ describe("flag drill",()=>{
   it("country to flag, multiple choice: a grid of 4 flags to pick from",()=>{
     render(<App/>);
     openEuropeFlags();
-    click("Country → Flag");
+    moreOptions();click("Country → Flag");
     click("Multiple choice");
     click(/Start drill/);
     const name=document.querySelector(".q h3")!.textContent!;
@@ -84,7 +85,7 @@ describe("flag drill",()=>{
     render(<App/>);
     openEuropeFlags();
     click("Type it");
-    click("Country → Flag");
+    moreOptions();click("Country → Flag");
     expect((screen.getByRole("button",{name:"Type it"}) as HTMLButtonElement).disabled).toBe(true);
     click(/Start drill/);
     expect(document.querySelector("input[type=text]")).toBeNull();
@@ -129,8 +130,8 @@ describe("name the flag quiz",()=>{
     expect(document.querySelector(".fb.ok")!.textContent).toContain("Correct!");
     expect(lvl(right.k,"flags")).toBe(1);
     expect(lvl(right.k)).toBe(0);
-    click("Give up");
-    expect(await screen.findByText("You gave up")).toBeTruthy();
+    endQuiz();
+    expect(await screen.findByText("Ended early")).toBeTruthy();
     expect(screen.getByRole("heading",{name:"Europe · Name the flag"})).toBeTruthy();
   });
 });

@@ -59,7 +59,7 @@ describe("copy code with flags",()=>{
     expect(code.split(".")).toHaveLength(2);
     expect(code.split(".")[1].startsWith("FLG1-")).toBe(true);
     resetProgress();
-    expect(restoreCode(code)).toEqual({ok:true,updated:3});
+    expect(restoreCode(code)).toMatchObject({ok:true,updated:3});
     expect(lvl("Peru")).toBe(2);
     expect(lvl("Chad","flags")).toBe(1);
     expect(lvl("Japan","flags")).toBe(2);
@@ -68,13 +68,13 @@ describe("copy code with flags",()=>{
 
   it("restores a flags-only code and tolerates pasted line breaks",()=>{
     const f=encodeFlagBackup(levels({Chad:1}));
-    expect(restoreCode(`${f.slice(0,9)}\n${f.slice(9)}\n`)).toEqual({ok:true,updated:1});
+    expect(restoreCode(`${f.slice(0,9)}\n${f.slice(9)}\n`)).toMatchObject({ok:true,updated:1});
     expect(lvl("Chad","flags")).toBe(1);
   });
 
   it("never lowers a flag level",()=>{
     for(let n=0;n<3;n++)record("Chad",true,"flags");
-    expect(restoreCode(encodeFlagBackup(levels({Chad:1})))).toEqual({ok:true,updated:0});
+    expect(restoreCode(encodeFlagBackup(levels({Chad:1})))).toMatchObject({ok:true,updated:0});
     expect(lvl("Chad","flags")).toBe(3);
   });
 

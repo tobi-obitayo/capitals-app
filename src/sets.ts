@@ -12,6 +12,8 @@ export interface Settings{
   set:CountrySet;cross:boolean;
   /** Daily Capitals: a tap on the world map opens that continent's map (the old two-tap flow) instead of dropping a pin */
   dailyContinentFirst?:boolean;
+  /** the Daily is not compared with other players: nothing is sent (off by default, so comparing is on) */
+  compareOff?:boolean;
 }
 
 export const SET_INFO:Record<CountrySet,{total:number;label:string;short:string}>={
@@ -41,7 +43,7 @@ const load=():Settings=>{
   try{
     const raw=JSON.parse(localStorage.getItem(KEY)||"null");
     if(raw&&(raw.set==="un"||raw.set==="obs"||raw.set==="all"))
-      return{set:raw.set,cross:!!raw.cross,...(raw.dailyContinentFirst===true?{dailyContinentFirst:true}:{})};
+      return{set:raw.set,cross:!!raw.cross,...(raw.dailyContinentFirst===true?{dailyContinentFirst:true}:{}),...(raw.compareOff===true?{compareOff:true}:{})};
   }catch{/* ignore */}
   return DEFAULT;
 };

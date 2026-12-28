@@ -120,7 +120,7 @@ export function HistoryTab({onPractice,onOpenDaily}:{onPractice:(topic:Topic,cou
                 <li key={r.at} className="grid grid-cols-[1fr_auto] items-baseline gap-x-3">
                   <span className="truncate text-[13px] font-semibold">{r.cn} · {KIND_NAME[r.kind]}</span>
                   <span className="text-[13px] font-semibold tabular-nums">{pctOf(r)}%</span>
-                  <span className="text-xs text-muted-foreground">{r.reason==="giveup"?"Gave up":r.reason==="time"?"Time's up":"Finished"}{r.hard?" · Hard":""}</span>
+                  <span className="text-xs text-muted-foreground">{r.reason==="giveup"?"Ended early":r.reason==="time"?"Time's up":"Finished"}{r.hard?" · Hard":""}</span>
                   <span className="text-xs tabular-nums text-muted-foreground">{r.ok}/{r.n} · {fmtTime(r.sec)}</span>
                 </li>
               ))}

@@ -6,7 +6,7 @@
  *
  *  1. globe canvas keeps matching its on-screen size even when the window never fires "resize" (iOS toolbars)
  *  2. Find-the-country bar: for the longest names at many widths, the X stays on the first row, nothing
- *     overflows, no word is broken in the middle, the name never runs under the X (long names shrink to one line), and the X is never on the row with Skip / Give up
+ *     overflows, no word is broken in the middle, the name never runs under the X (long names shrink to one line), and the X is on the first row
  *  3. continent list can be closed on a phone
  *  4. results fit on one screen, answers scroll inside their own list
  */
@@ -69,7 +69,7 @@ const WIDTHS=[320,360,390,430,600,700,701,768,820,1024,1280];
       await page.getByRole("button",{name:"Quiz",exact:true}).click();
       await page.getByRole("button",{name:"Find the country",exact:true}).click();
       await page.mouse.click(Math.round(w/2),20);await pause(400);
-      await page.locator(".setup-cta .btn").click();
+      await page.getByRole("button",{name:/^Quiz, /}).click();
     }
     await page.waitForSelector(".qhud");await pause(600);
     if(w===390){
@@ -92,8 +92,8 @@ const WIDTHS=[320,360,390,430,600,700,701,768,820,1024,1280];
         const rowTop=Math.min(...kids.map(b=>b.top));
         return{
           hudRight:H.right,vw:innerWidth,hudLeft:H.left,
-          // desktop: X on the single row. phones: X is below the Skip / Give up row
-          xFirstRow:innerWidth>1000?X.top-H.top<60:X.top>=document.querySelector('.qh-actions .btn:last-child').getBoundingClientRect().bottom-1,
+          // the X is always on the first row, above the name on phones
+          xFirstRow:X.top-H.top<60&&(innerWidth>1000||X.bottom<=T.top+1),
           tOverflow:t.scrollWidth>t.clientWidth+1,
           wordBroken:widest>T.width+1,
           centred:Math.abs((T.left+T.right)/2-(H.left+H.right)/2)<Math.max(70,H.width*.2)||hud.getBoundingClientRect().width>0&&getComputedStyle(hud).display==="flex",
@@ -111,20 +111,20 @@ const WIDTHS=[320,360,390,430,600,700,701,768,820,1024,1280];
   check(bad===0,`Find bar: ${NAMES.length*WIDTHS.length} name/width combinations OK (${bad} problems)`);
 }
 
-/* 3. continent list: the chevron rides on the open list and closes it */
+/* 3. continent list: its button rides on the open list and closes it */
 {
   const {ctx,page,open}=await phone(390,844);
   await open();
-  await page.getByRole("button",{name:"Show continent list"}).click();await pause(700);
-  const closeBtn=page.getByRole("button",{name:"Hide continent list"});
+  await page.getByRole("button",{name:"Continents"}).click();await pause(700);
+  const closeBtn=page.getByRole("button",{name:"Continents"});
   const box=await closeBtn.boundingBox();
-  const top=box&&await page.evaluate(([x,y])=>{const e=document.elementFromPoint(x,y);return e?.closest("button")?.getAttribute("aria-label")},[box.x+box.width/2,box.y+box.height/2]);
-  check(!!box&&top==="Hide continent list",`dock: the close chevron is on top of the open list and tappable (${box?Math.round(box.width)+"x"+Math.round(box.height):"missing"})`);
+  const top=box&&await page.evaluate(([x,y])=>{const e=document.elementFromPoint(x,y);return e?.closest("button")?.textContent},[box.x+box.width/2,box.y+box.height/2]);
+  check(!!box&&top==="Continents",`dock: the button is on top of the open list and tappable (${box?Math.round(box.width)+"x"+Math.round(box.height):"missing"})`);
   await page.screenshot({path:path.join(root,"shots","dock-open.png")});
   await closeBtn.click();await pause(600);
-  check(!await page.evaluate(()=>document.querySelector("#dock").classList.contains("show")),"dock: tapping the chevron closes the list");
+  check(!await page.evaluate(()=>document.querySelector("#dock").classList.contains("show")),"dock: tapping it again closes the list");
   // iOS does not focus a button on tap, so a chip can keep focus (and :focus-within keeps the list open) unless closing blurs it
-  await page.getByRole("button",{name:"Show continent list"}).click();await pause(600);
+  await page.getByRole("button",{name:"Continents"}).click();await pause(600);
   await page.evaluate(()=>{document.querySelector("#dock .chip").focus();document.querySelector(".handle").dispatchEvent(new MouseEvent("click",{bubbles:true}))});await pause(600);
   check(!await page.evaluate(()=>document.querySelector("#dock").classList.contains("show")),"dock: closes even while a continent chip has focus");
   await ctx.close();
@@ -139,9 +139,9 @@ for(const [w,h] of [[390,844],[390,700],[360,640]]){
   await page.getByRole("button",{name:"Quiz",exact:true}).click();
   await page.getByRole("button",{name:"Find the country",exact:true}).click();
   await page.mouse.click(Math.round(w/2),20);await pause(400);
-  await page.locator(".setup-cta .btn").click();
+  await page.getByRole("button",{name:/^Quiz, /}).click();
   await page.waitForSelector(".qhud");await pause(800);
-  await page.getByRole("button",{name:"Give up",exact:true}).click();
+  await page.getByRole("button",{name:"Leave quiz"}).click();await page.getByRole("button",{name:"See results"}).click();
   await page.waitForSelector(".reslist");await pause(1200);
   const m=await page.evaluate(()=>{
     const left=document.querySelector(".left"),act=document.querySelector(".res-actions").getBoundingClientRect(),list=document.querySelector(".res-wrap .reslist").getBoundingClientRect();

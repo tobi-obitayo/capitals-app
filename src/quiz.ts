@@ -15,11 +15,17 @@ export interface QuizCfg{
   hard:boolean;
   /** name-the-capital: forgive small typos */
   spell:boolean;
-  /** find-the-state (US only): what is shown, the capital (default) or the state's name */
+  /** find on the map: what is shown, the capital (default; counts towards mastery) or the name of the country / state (practice only) */
   prompt?:"capital"|"state";
 }
 export const DEFAULT_CFG:QuizCfg={kind:"find",timerOn:true,seconds:300,hard:false,spell:true};
 export const TIMER_PRESETS=[300,600];
+
+/** how many countries a quiz asks: a random 10 or 20, or 0 for all of them */
+export type QuizLen=0|10|20;
+export const QUIZ_LENS:readonly QuizLen[]=[10,20,0];
+/** the length that applies to `total` countries: a length that would not shorten the quiz means all of them */
+export const lenFor=(len:QuizLen,total:number):QuizLen=>len<total?len:0;
 
 /** every continent has Find-the-country and Name-the-capital quizzes */
 export const QUIZ_CONTINENTS:ContinentName[]=[...CONT_NAMES];
@@ -46,7 +52,7 @@ export function score(r:QuizResult){
  */
 export function useQuizClock(cfg:Pick<QuizCfg,"timerOn"|"seconds">,onExpire:()=>void){
   const [,force]=useState(0);
-  const st=useRef({elapsed:0,consumed:0,last:performance.now(),limitOn:cfg.timerOn,stopped:false});
+  const st=useRef({elapsed:0,consumed:0,last:performance.now(),limitOn:cfg.timerOn,stopped:false,paused:false});
   const expire=useRef(onExpire);
   expire.current=onExpire;
   const limit=cfg.seconds*1000;
@@ -54,7 +60,7 @@ export function useQuizClock(cfg:Pick<QuizCfg,"timerOn"|"seconds">,onExpire:()=>
   useEffect(()=>{
     st.current.last=performance.now();
     const id=setInterval(()=>{
-      const s=st.current;if(s.stopped)return;
+      const s=st.current;if(s.stopped||s.paused)return;
       const now=performance.now(),dt=now-s.last;s.last=now;
       s.elapsed+=dt;if(s.limitOn)s.consumed+=dt;
       force(n=>n+1);
@@ -64,13 +70,20 @@ export function useQuizClock(cfg:Pick<QuizCfg,"timerOn"|"seconds">,onExpire:()=>
   },[limit]);
 
   const stop=useCallback(()=>{st.current.stopped=true;return st.current.elapsed/1000},[]);
+  /** hold the clock (the leave dialog is open) and let it run on afterwards */
+  const setPaused=useCallback((on:boolean)=>{
+    const s=st.current;if(s.stopped||s.paused===on)return;
+    const now=performance.now();
+    if(on){const dt=now-s.last;s.elapsed+=dt;if(s.limitOn)s.consumed+=dt}   // the part of a tick before the pause
+    s.last=now;s.paused=on;force(n=>n+1);
+  },[]);
   const toggleLimit=useCallback(()=>{st.current.limitOn=!st.current.limitOn;force(n=>n+1)},[]);
   const s=st.current;
   return{
     limitOn:s.limitOn,
     remaining:Math.max(0,(limit-s.consumed)/1000),
     elapsed:s.elapsed/1000,
-    stop,toggleLimit,
+    stop,setPaused,toggleLimit,
   };
 }
 export type QuizClock=ReturnType<typeof useQuizClock>;

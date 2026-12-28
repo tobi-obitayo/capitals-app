@@ -32,7 +32,7 @@ describe("World is locked until 80% mastered",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"7"});
     expect(screen.queryByText("World Capitals")).toBeNull();
-    fireEvent.click(screen.getByRole("button",{name:"Show continent list"}));
+    fireEvent.click(screen.getByRole("button",{name:"Continents"}));
     const chip=document.querySelector(".chip.world") as HTMLButtonElement;
     expect(chip.disabled).toBe(true);
     expect(chip.textContent).toContain("Unlocks at 80%");

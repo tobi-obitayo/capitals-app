@@ -9,6 +9,8 @@ interface Props{
   dismissible?:boolean;
   /** narrow screens: keep the map as a short strip (~120px) while typing */
   compactMap?:boolean;
+  /** narrow screens: a drill round; the map gives up height so the question and its buttons fit without scrolling */
+  drill?:boolean;
   /** typing quizzes: no map pane at all */
   hideMap?:boolean;
   /** mobile setup: map fills the body; left column is hidden */
@@ -19,7 +21,7 @@ interface Props{
 }
 
 /** large modal: controls on the left, map on the right */
-export function ModalShell({title,sub,onClose,dismissible=true,compactMap=false,hideMap=false,setupMap=false,headExtra,right,children}:Props){
+export function ModalShell({title,sub,onClose,dismissible=true,compactMap=false,drill=false,hideMap=false,setupMap=false,headExtra,right,children}:Props){
   const {ref,el,setRef}=useDialogElement();
   const titleId=useId();
   useModalDialog(ref,{open:true,onClose,dismissible,lightDismiss:true});
@@ -49,6 +51,7 @@ export function ModalShell({title,sub,onClose,dismissible=true,compactMap=false,
   const bodyClass="mbody"
     +(compactMap&&!hideMap&&!setupMap?" compact-map":"")
     +(hideMap?" hide-map":"")
+    +(drill?" drill":"")
     +(setupMap&&!hideMap?" setup-map":"");
 
   return(

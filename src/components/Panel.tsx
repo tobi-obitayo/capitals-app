@@ -2,7 +2,9 @@ import {useEffect,useId,useRef,useState} from "react";
 import {toast} from "sonner";
 import {ArrowUpRightIcon,CoffeeIcon} from "lucide-react";
 import {CONT_NAMES,type ContinentName} from "../data";
-import {currentCode,restoreCode} from "../backup";
+import {COMFORT_CHARS,currentCode,restoreCode} from "../backup";
+import {useDailyAll} from "../daily";
+import {useHistory} from "../history";
 import {overall,stats,useProgress,type Topic} from "../progress";
 import {CROSS,SET_INFO,updateSettings,useSettings,type CountrySet} from "../sets";
 import {useWorldUnlocked} from "../unlock";
@@ -125,6 +127,23 @@ function SupportCreator(){
   );
 }
 
+const count=(n:number,one:string,many:string)=>n?[`${n} ${n===1?one:many}`]:[];
+
+/** the backup as a text file: phones get the share sheet (Save to Files, AirDrop), computers a download */
+async function saveFile(code:string){
+  const d=new Date(),pad=(n:number)=>String(n).padStart(2,"0");
+  const name=`learn-capitals-backup-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}.txt`;
+  const file=new File([code],name,{type:"text/plain"});
+  if(matchMedia("(pointer: coarse)").matches&&navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file]});return}
+    catch(e){if((e as Error).name==="AbortError")return}   // closed the sheet: nothing to do
+  }
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(file);a.download=name;
+  document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),10_000);
+}
+
 /** copy code: back up progress as one pasteable line (see src/backup.ts for the format and the privacy notes) */
 function BackupSection(){
   const [mode,setMode]=useState<"copy"|"restore"|null>(null);
@@ -132,9 +151,13 @@ function BackupSection(){
   const [error,setError]=useState("");
   const areaRef=useRef<HTMLTextAreaElement>(null);
   const areaId=useId();
+  const fileRef=useRef<HTMLInputElement>(null);
+  useProgress();useHistory();useDailyAll();
+  /** many Dailies and quizzes make a long code: a file is easier to keep */
+  const long=currentCode().length>COMFORT_CHARS;
 
-  const copy=async()=>{
-    const code=currentCode();
+  const copy=async(log=true)=>{
+    const code=currentCode(log);
     setError("");
     try{
       await navigator.clipboard.writeText(code);
@@ -146,27 +169,36 @@ function BackupSection(){
       requestAnimationFrame(()=>areaRef.current?.select());
     }
   };
-  const restore=()=>{
-    const r=restoreCode(areaRef.current?.value??"");
+  const restore=(text=areaRef.current?.value??"")=>{
+    const r=restoreCode(text);
     if(!r.ok){setError(r.error);return}
     setMode(null);setError("");
-    toast(r.updated?`Restored ${r.updated} ${r.updated===1?"country":"countries"}`:"Already up to date");
+    const got=[...count(r.updated,"place","places"),...count(r.quizzes,"quiz","quizzes"),...count(r.dailies,"Daily","Dailies")];
+    toast(got.length?`Restored ${got.join(", ")}`:"Already up to date");
+  };
+  const pickFile=async(f:File|undefined)=>{
+    if(!f)return;
+    if(f.size>1_000_000){setError("That file is too big to be a Learn Capitals backup.");return}
+    try{restore(await f.text())}catch{setError("That file could not be read.")}
   };
 
   return(
     <div className="p-sec">
       <div className="lbl">Back up progress
         <InfoPopover label="About backup codes">
-          <p>Progress lives only in this browser. Copy a code, keep it in your notes, and paste it on another device or after clearing your data.</p>
-          <p className="mt-2">Nothing is uploaded. The code holds only your level for each country, so keep it as private as you like.</p>
-          <p className="mt-2">Restoring keeps the higher level for each country, so it never lowers your progress.</p>
+          <p>Progress lives only in this browser. Copy a code, keep it in your notes, and paste it on another device or after clearing your data. A long one is saved as a file instead.</p>
+          <p className="mt-2">Making a backup uploads nothing. It holds your levels for countries, flags and US states, your quiz history, and your Daily results with where you tapped.</p>
+          <p className="mt-2">Restoring adds to what is here: the higher level wins, and a Daily played twice keeps the first go.</p>
         </InfoPopover>
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={copy}>Copy code</Button>
+        {long
+          ?<Button type="button" variant="outline" size="sm" onClick={()=>saveFile(currentCode())}>Save file</Button>
+          :<Button type="button" variant="outline" size="sm" onClick={()=>copy()}>Copy code</Button>}
         <Button type="button" variant="outline" size="sm" aria-expanded={mode==="restore"}
           onClick={()=>{setError("");setShown("");setMode(m=>m==="restore"?null:"restore")}}>Restore</Button>
       </div>
+      {long&&!mode&&<Button type="button" variant="link" size="sm" className="mt-1 h-9 px-0 text-xs" onClick={()=>copy(false)}>Copy a short code (levels only)</Button>}
       {mode&&(
         <div className="mt-3 grid gap-2">
           <Textarea key={mode} ref={areaRef} id={areaId} rows={3} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off"
@@ -176,7 +208,12 @@ function BackupSection(){
             className="min-h-0 resize-none break-all font-mono text-base md:text-xs"/>
           {error&&<p id={areaId+"-err"} role="alert" className="text-xs text-destructive">{error}</p>}
           {mode==="restore"
-            ?<Button type="button" size="sm" onClick={restore}>Restore progress</Button>
+            ?<div className="grid grid-cols-2 gap-2">
+              <Button type="button" size="sm" onClick={()=>restore()}>Restore progress</Button>
+              <Button type="button" variant="outline" size="sm" onClick={()=>fileRef.current?.click()}>Choose a file</Button>
+              <input ref={fileRef} type="file" accept=".txt,text/plain" hidden aria-label="Backup file"
+                onChange={e=>{void pickFile(e.target.files?.[0]);e.target.value=""}}/>
+            </div>
             :<p className="text-xs text-muted-foreground">This browser blocked copying. Select the code above and copy it.</p>}
         </div>
       )}
@@ -223,6 +260,16 @@ function SettingsBody({onReset}:{onReset:()=>void}){
         <InfoPopover label="About continent first">
           <p>On, a tap on the Daily's world map opens that continent's map, and your next tap there is your guess.</p>
           <p className="mt-2">Off, a tap drops a pin you can move, and Guess locks it in. The continent buttons still zoom in either way.</p>
+        </InfoPopover>
+      </div>
+
+      <div className="toggle-row p-toggle">
+        <Switch on={!settings.compareOff} onChange={v=>updateSettings({compareOff:!v})} label="Compare anonymously"/>
+        <span>Compare anonymously</span>
+        <InfoPopover label="About comparing anonymously">
+          <p>On, finishing a Daily sends its number and your five round scores, so your results can say how you did against everyone else.</p>
+          <p className="mt-2">They are only added to totals: no name, account, cookie, or where you tapped. The comparison shows once there are 20 scores to compare with.</p>
+          <p className="mt-2">Off, your scores are not sent and no comparison shows.</p>
         </InfoPopover>
       </div>
 
