@@ -12,6 +12,7 @@ import {Gestures,type Camera} from "../map/gesture";
 import {useQuizClock,type QuizCfg,type QuizClock,type QuizResult,type Status} from "../quiz";
 import {shuffle,TAP_SLOP} from "../util";
 import {useWorld50} from "./DrillMap";
+import {LeaveQuiz} from "./LeaveQuiz";
 import {ClockPill} from "./ui";
 import {Button} from "./ui/button";
 
@@ -124,6 +125,10 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
       items:items.map(c=>({k:c.k,status:status.current[c.k]??((attempts.current[c.k]??0)>0?"bad":"unseen"),attempts:attempts.current[c.k]??0})),
     });
   };
+
+  /** the ✕ asks first; the daily keeps its rounds and resumes, so it just closes */
+  const [leaving,setLeaving]=useState(false);
+  const askLeave=(on:boolean)=>{setLeaving(on);clock.setPaused(on)};
 
   const target=order[idx.current] as Country|undefined;
   const noun=nounOf(cn).one;
@@ -497,7 +502,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   /* keys: S skip, + / - zoom */
   useEffect(()=>{
     const onKey=(e:KeyboardEvent)=>{
-      if(e.metaKey||e.ctrlKey||e.altKey)return;
+      if(leaving||e.metaKey||e.ctrlKey||e.altKey)return;
       if(e.key==="s"||e.key==="S"){if(daily)pass();else skip()}
       else if(daily&&e.key==="Enter"&&pinRef.current&&!(e.target instanceof HTMLButtonElement)){e.preventDefault();confirmPin()}
       else if(daily&&/^[1-6]$/.test(e.key))goTo(CONT_NAMES[+e.key-1]);
@@ -537,16 +542,16 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
           {cfg.hard&&!daily&&<span className="badge">Hard</span>}
         </div>
         <ClockPill clock={clock} timerConfigured={cfg.timerOn}/>
-        <button className="icon-btn qh-close" aria-label="Exit quiz without results" title="Exit quiz" onClick={onExit}>✕</button>
+        <button className="icon-btn qh-close" aria-label={daily?"Close":"Leave quiz"} title={daily?"Close":"Leave quiz"} onClick={daily?onExit:()=>askLeave(true)}>✕</button>
         <div className="qh-actions">
           {daily
             ?<button className="btn small ghost" onClick={pass} disabled={!!reveal} title="Show the answer (0 points)">Pass<span className="kbd-only"><kbd>S</kbd></span></button>
-            :<>
-              <button className="btn small ghost" onClick={skip} title={`Skip this ${noun} (counts as missed)`}>Skip<span className="kbd-only"><kbd>S</kbd></span></button>
-              <button className="btn small danger" onClick={()=>finishRef.current("giveup")}>Give up</button>
-            </>}
+            :<button className="btn small ghost" onClick={skip} title={`Skip this ${noun} (counts as missed)`}>Skip<span className="kbd-only"><kbd>S</kbd></span></button>}
         </div>
       </div>
+
+      {leaving&&<LeaveQuiz answered={answered} total={order.length} onKeep={()=>askLeave(false)}
+        onResults={()=>finishRef.current("giveup")} onLeave={onExit}/>}
 
       {toast&&<div className="qtoast" style={{top:toastTop}} role="status">{toast}</div>}
 

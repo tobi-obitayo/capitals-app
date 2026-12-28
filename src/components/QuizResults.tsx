@@ -21,7 +21,7 @@ interface Props{
   backTo:string;
 }
 
-const REASON={done:"Quiz complete",time:"Time's up",giveup:"You gave up"} as const;
+const REASON={done:"Quiz complete",time:"Time's up",giveup:"Ended early"} as const;
 
 const pctOf=(r:QuizRun)=>r.n?Math.round(r.ok/r.n*100):0;
 

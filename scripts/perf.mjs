@@ -45,7 +45,7 @@ async function open(kind){
   return{ctx,page,cdp};
 }
 async function toFlat(page){
-  await page.getByText("Flat",{exact:true}).first().click();
+  await page.getByRole("button",{name:/^(Flat|Switch to flat map)$/}).click();
   await pause(3500);   // let the detailed world load and build
 }
 async function toFindQuiz(page,kind){

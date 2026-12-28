@@ -9,7 +9,7 @@ export interface Prefs{
   /** 0 flashcards · 1 multiple choice · 2 type it */
   mi:0|1|2;
   dir:"c2k"|"k2c";
-  /** what Learn covers: all, random 10, weakest 10, a region, a set of 10, or one of your own sets (`u:<id>`) */
+  /** what Learn covers: all, random 10 or 20, weakest 10, a region, a set of 10, or one of your own sets (`u:<id>`) */
   batch:string;
   /** drills: a missed card comes back later in the same round */
   repeat:boolean;

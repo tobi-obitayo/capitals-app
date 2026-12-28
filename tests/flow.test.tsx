@@ -8,6 +8,7 @@ import {buildScene,hitTest,insetAt,panelProjection,pickMagnifier,setMagnifier} f
 import {sceneFor} from "../src/map/mini";
 import {AUTO_ADVANCE_MS} from "../src/util";
 import {clickPointFor} from "./helpers";
+import {endQuiz,moreOptions} from "./quizui";
 
 beforeAll(()=>{
   const noop:any=new Proxy(function(){},{get:(_t,k)=>k==="canvas"?{}:noop,apply:()=>noop,set:()=>true});
@@ -72,8 +73,8 @@ describe("name the capital quiz",()=>{
     const input=screen.getByPlaceholderText("Type the capital…") as HTMLInputElement;
     fireEvent.change(input,{target:{value:dataByName[country].c}});
     fireEvent.submit(input.closest("form")!);
-    click("Give up");
-    expect(await screen.findByText("You gave up")).toBeTruthy();
+    endQuiz();
+    expect(await screen.findByText("Ended early")).toBeTruthy();
     expect(screen.getByText("4%")).toBeTruthy();            // 1 of 23
     expect(screen.getByText(/1 of 23 correct/)).toBeTruthy();
     expect(screen.queryByText(/^Missed \(/)).toBeNull();     // nothing was answered wrong
@@ -110,7 +111,7 @@ describe("name the capital quiz",()=>{
     expect(document.querySelector(".fb.bad")!.textContent).toContain(dataByName[country].c);
     fireEvent.keyDown(input,{key:"Enter"});                 // Enter moves past a wrong answer
     expect(screen.getByText("2 / 23")).toBeTruthy();
-    click("Give up");
+    endQuiz();
     expect(await screen.findByText(`You typed “zzzzzz”`)).toBeTruthy();
   });
 });
@@ -178,7 +179,7 @@ describe("auto-check (spell check off)",()=>{
     fake();
     render(<App/>);
     openNorthAmericaQuiz("Name the capital");
-    fireEvent.click(screen.getByRole("switch",{name:"Spell check"}));
+    moreOptions();fireEvent.click(screen.getByRole("switch",{name:"Spell check"}));
     click(/Start quiz/);
     expect(screen.queryByRole("button",{name:/Check/})).toBeNull(); // auto-check — no Check button
     const first=document.querySelector(".q h3")!.textContent!;
@@ -213,7 +214,7 @@ describe("auto-check (spell check off)",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"4"});
     click("Type it");
-    fireEvent.click(screen.getByRole("switch",{name:"Spell check"}));
+    moreOptions();fireEvent.click(screen.getByRole("switch",{name:"Spell check"}));
     click(/Start drill/);
     const country=document.querySelector(".q h3")!.textContent!;
     typeIn(dataByName[country].c);
@@ -238,6 +239,7 @@ describe("auto-check (spell check off)",()=>{
   it("learn drill: the spelling switch only shows for Type it",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"4"});
+    moreOptions();
     expect(screen.queryByRole("switch",{name:"Spell check"})).toBeNull();
     click("Type it");
     expect(screen.getByRole("switch",{name:"Spell check"})).toBeTruthy();
@@ -282,7 +284,7 @@ describe("timer",()=>{
     vi.useFakeTimers({toFake:["setInterval","clearInterval","setTimeout","clearTimeout","performance","Date"]});
     render(<App/>);
     openNorthAmericaQuiz("Name the capital");
-    fireEvent.click(screen.getByRole("switch",{name:"Time limit"}));
+    moreOptions();fireEvent.click(screen.getByRole("switch",{name:"Time limit"}));
     click(/Start quiz/);
     expect(screen.queryByRole("button",{name:/limit/i})).toBeNull();
     act(()=>{vi.advanceTimersByTime(900_000)});
@@ -291,6 +293,7 @@ describe("timer",()=>{
 });
 
 function setMinutes(n:number){
+  if(!screen.queryByLabelText("Custom minutes"))moreOptions();
   fireEvent.change(screen.getByLabelText("Custom minutes"),{target:{value:String(n)}});
 }
 function doubleClick(name:RegExp){
@@ -302,6 +305,7 @@ describe("quiz setup timer row",()=>{
   it("has two presets and a typed box on one row, and the typed minutes become the limit",()=>{
     render(<App/>);
     openNorthAmericaQuiz("Name the capital");
+    moreOptions();
     const row=document.querySelector(".presets")!;
     expect(row.querySelectorAll("button.preset").length).toBe(2);
     expect(row.querySelectorAll("input").length).toBe(1);
@@ -319,6 +323,7 @@ describe("no hidden tooltips in the drill and quiz modals",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"4"});
     expect(document.querySelector(".modal .info")).toBeNull();
+    moreOptions();
     click("Type it");
     expect(document.querySelector(".modal .info")).toBeNull();
     expect(screen.queryByText(/small typos and missing accents are forgiven/i)).toBeNull();
@@ -341,8 +346,8 @@ describe("results: list and map highlight each other",()=>{
     render(<App/>);
     openNorthAmericaQuiz("Name the capital");
     click(/Start quiz/);
-    click("Give up");
-    await screen.findByText("You gave up");
+    endQuiz();
+    await screen.findByText("Ended early");
   }
   it("hovering a row marks it, and leaving clears it",async()=>{
     await giveUpResults();
@@ -380,6 +385,8 @@ describe("quiz availability",()=>{
   it("hard mode and spell check toggles live in the quiz setup",()=>{
     render(<App/>);
     openNorthAmericaQuiz("Find the country");
+    expect(screen.queryByRole("switch",{name:"Hard mode"})).toBeNull();
+    moreOptions();
     expect(screen.getByRole("switch",{name:"Hard mode"})).toBeTruthy();
     click("Name the capital");
     expect(screen.getByRole("switch",{name:"Spell check"})).toBeTruthy();
@@ -391,8 +398,8 @@ describe("quiz availability",()=>{
     click("Name the capital");
     click(/Start quiz/);
     expect(document.querySelector(".q h3")).toBeTruthy();
-    click("Give up");
-    expect(await screen.findByText("You gave up")).toBeTruthy();
+    endQuiz();
+    expect(await screen.findByText("Ended early")).toBeTruthy();
     expect(screen.getByText(/of 54 correct/)).toBeTruthy();
   });
 });
@@ -422,6 +429,7 @@ describe("find the country quiz",()=>{
   async function start(hard=false){
     render(<App/>);
     openNorthAmericaQuiz("Find the country");
+    if(hard)moreOptions();
     if(hard)fireEvent.click(screen.getByRole("switch",{name:"Hard mode"}));
     click(/Start quiz/);
     await waitFor(()=>expect(document.querySelector(".qloading")).toBeNull());
@@ -448,8 +456,8 @@ describe("find the country quiz",()=>{
     expect(screen.getByText("3 / 23")).toBeTruthy();
     expect(screen.getByText("1 correct")).toBeTruthy();    // found, but not on the first try
 
-    click("Give up");
-    expect(await screen.findByText("You gave up")).toBeTruthy();
+    endQuiz();
+    expect(await screen.findByText("Ended early")).toBeTruthy();
     expect(screen.getByText("4%")).toBeTruthy();
     expect(screen.getByText(/1 wrong tap/)).toBeTruthy();
   });
@@ -462,8 +470,8 @@ describe("find the country quiz",()=>{
     expect(target()).not.toBe(first);
     expect(screen.getByText("0 correct")).toBeTruthy();
     expect(screen.getByText("Hard")).toBeTruthy();
-    click("Give up");
-    await screen.findByText("You gave up");
+    endQuiz();
+    await screen.findByText("Ended early");
     expect(screen.getByText(/Hard mode/)).toBeTruthy();
   });
 
@@ -478,8 +486,8 @@ describe("find the country quiz",()=>{
     expect(screen.queryByRole("status")).toBeNull();
     click(/Skip/);
     expect(target()).not.toBe(first);
-    click("Give up");
-    await screen.findByText("You gave up");
+    endQuiz();
+    await screen.findByText("Ended early");
     expect(screen.getAllByText("Skipped").length).toBe(1);
   });
 
@@ -505,9 +513,8 @@ describe("find the country quiz",()=>{
     hover(over);hover(p);
     clickAt(canvas,p);
     // if Barbados was the last prompt the quiz has already finished on its own
-    const giveUp=screen.queryByRole("button",{name:"Give up"});
-    if(giveUp)fireEvent.click(giveUp);
-    await screen.findByText(/You gave up|Quiz complete/);
+    if(document.querySelector(".qh-close"))endQuiz();
+    await screen.findByText(/Ended early|Quiz complete/);
     fireEvent.click(screen.getByRole("button",{name:/^Got it \(/}));   // the right answers sit on their own tab
     const row=screen.getAllByText("Barbados")[0].closest("li")!;
     expect(row.className).toBe("ok");
@@ -522,12 +529,12 @@ describe("find the country top bar and zoom controls",()=>{
     await waitFor(()=>expect(document.querySelector(".qloading")).toBeNull());
   }
 
-  it("Skip and Give up share one row; the exit X sits beside the timer, not in that row",async()=>{
+  it("the bar has Skip and one way out",async()=>{
     await startFind();
     const actions=document.querySelector(".qh-actions")!;
     const labels=[...actions.querySelectorAll("button")].map(b=>b.textContent!.replace(/S$/,"").trim());
-    expect(labels).toEqual(["Skip","Give up"]);
-    const exit=screen.getByRole("button",{name:"Exit quiz without results"});
+    expect(labels).toEqual(["Skip"]);
+    const exit=screen.getByRole("button",{name:"Leave quiz"});
     expect(actions.contains(exit)).toBe(false);
     expect(exit.classList.contains("qh-close")).toBe(true);
   });
@@ -571,7 +578,7 @@ describe("mobile map-first setup",()=>{
     click(/^Quiz, /);
     expect(document.querySelector(".qhud")).toBeTruthy();
     expect(JSON.parse(localStorage.getItem("capitals.prefs.v1")!).tab).toBe("quiz");
-    click("Exit quiz without results");
+    click("Leave quiz");click("Leave without saving");
     expect(screen.getByRole("button",{name:/^Learn, /}).className).toContain("ghost");
     click(/^Learn, /);
     expect(screen.getByText("1 / 10")).toBeTruthy();

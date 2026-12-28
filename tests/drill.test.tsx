@@ -6,6 +6,7 @@ import {dataByName} from "../src/data";
 import {clearHistory} from "../src/history";
 import {lvl,record,resetProgress} from "../src/progress";
 import {AUTO_ADVANCE_MS} from "../src/util";
+import {endQuiz} from "./quizui";
 
 beforeAll(()=>{
   const noop:any=new Proxy(function(){},{get:(_t,k)=>k==="canvas"?{}:noop,apply:()=>noop,set:()=>true});
@@ -135,7 +136,7 @@ it("a finished quiz goes back to its continent, by the button or the ✕",()=>{
   for(const how of ["Back to Africa","Close"]){
     render(<App/>);
     fireEvent.keyDown(window,{key:"1"});click("Quiz");click("Name the capital");click(/Start quiz/);
-    click("Give up");click(how);
+    endQuiz();click(how);
     expect(screen.getByRole("heading",{name:"Africa Capitals"})).toBeTruthy();
     cleanup();
   }

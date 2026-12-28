@@ -52,7 +52,7 @@ export function score(r:QuizResult){
  */
 export function useQuizClock(cfg:Pick<QuizCfg,"timerOn"|"seconds">,onExpire:()=>void){
   const [,force]=useState(0);
-  const st=useRef({elapsed:0,consumed:0,last:performance.now(),limitOn:cfg.timerOn,stopped:false});
+  const st=useRef({elapsed:0,consumed:0,last:performance.now(),limitOn:cfg.timerOn,stopped:false,paused:false});
   const expire=useRef(onExpire);
   expire.current=onExpire;
   const limit=cfg.seconds*1000;
@@ -60,7 +60,7 @@ export function useQuizClock(cfg:Pick<QuizCfg,"timerOn"|"seconds">,onExpire:()=>
   useEffect(()=>{
     st.current.last=performance.now();
     const id=setInterval(()=>{
-      const s=st.current;if(s.stopped)return;
+      const s=st.current;if(s.stopped||s.paused)return;
       const now=performance.now(),dt=now-s.last;s.last=now;
       s.elapsed+=dt;if(s.limitOn)s.consumed+=dt;
       force(n=>n+1);
@@ -70,13 +70,20 @@ export function useQuizClock(cfg:Pick<QuizCfg,"timerOn"|"seconds">,onExpire:()=>
   },[limit]);
 
   const stop=useCallback(()=>{st.current.stopped=true;return st.current.elapsed/1000},[]);
+  /** hold the clock (the leave dialog is open) and let it run on afterwards */
+  const setPaused=useCallback((on:boolean)=>{
+    const s=st.current;if(s.stopped||s.paused===on)return;
+    const now=performance.now();
+    if(on){const dt=now-s.last;s.elapsed+=dt;if(s.limitOn)s.consumed+=dt}   // the part of a tick before the pause
+    s.last=now;s.paused=on;force(n=>n+1);
+  },[]);
   const toggleLimit=useCallback(()=>{st.current.limitOn=!st.current.limitOn;force(n=>n+1)},[]);
   const s=st.current;
   return{
     limitOn:s.limitOn,
     remaining:Math.max(0,(limit-s.consumed)/1000),
     elapsed:s.elapsed/1000,
-    stop,toggleLimit,
+    stop,setPaused,toggleLimit,
   };
 }
 export type QuizClock=ReturnType<typeof useQuizClock>;

@@ -21,7 +21,9 @@ import {DailyGame} from "./components/DailyGame";
 import {DailyResults} from "./components/DailyResults";
 import {DailyButton} from "./components/DailyButton";
 import {dayNumber,getDaily,type DailyRecord} from "./daily";
+import {ChevronUpIcon,GlobeIcon,MapIcon} from "lucide-react";
 import {InfoIcon,Seg} from "./components/ui";
+import {Button} from "./components/ui/button";
 import {Toaster} from "./components/ui/sonner";
 
 const MOBILE_MQ="(max-width:900px)";
@@ -87,7 +89,7 @@ export default function App(){
     setDockH(h);
     document.documentElement.style.setProperty("--dock-h",h+"px");
   },[dockOpen]);
-  const inset=dockOpen?dockH+16+34:0;
+  const inset=dockOpen?dockH+16+52:0;   // the list, its margin, and the button riding on top
 
   const closeAll=()=>{setPanelOpen(false);setDockOpen(false)};
   const openDrill=useCallback((cn:Scope,topic?:Topic)=>{
@@ -215,8 +217,16 @@ export default function App(){
       <AboutPanel open={panelOpen} onOpenChange={setPanelOpen} onOpen={openDrill} onHover={setHighlight} onPractice={practice} onOpenDaily={openDaily} mobile={mobile}/>
 
       <div className="float tr">
-        <Seg label="Map view" value={view} onChange={setView}
-          options={[{value:"flat",label:"Flat"},{value:"globe",label:"Globe"}]}/>
+        {mobile?(
+          // phones: one button that says what it switches to
+          <Button type="button" variant="outline" className="h-11 rounded-xl bg-background/95 px-3 font-semibold text-primary shadow-none"
+            aria-label={view==="globe"?"Switch to flat map":"Switch to globe"} onClick={()=>setView(view==="globe"?"flat":"globe")}>
+            {view==="globe"?<><MapIcon aria-hidden="true"/>Flat map</>:<><GlobeIcon aria-hidden="true"/>Globe</>}
+          </Button>
+        ):(
+          <Seg label="Map view" value={view} onChange={setView}
+            options={[{value:"flat",label:"Flat"},{value:"globe",label:"Globe"}]}/>
+        )}
       </div>
 
       {view==="globe"&&!paused&&!dockOpen&&(
@@ -232,10 +242,10 @@ export default function App(){
 
       {continentHint&&!paused&&!dockOpen&&!panelOpen&&!country&&<div className="hint">Tap a continent to begin</div>}
       {!paused&&(
-        <button className={"handle"+(dockOpen?" riding":"")} aria-expanded={dockOpen}
-          aria-label={dockOpen?"Hide continent list":"Show continent list"} onClick={()=>{if(dockOpen)(document.activeElement as HTMLElement|null)?.blur?.();setDockOpen(o=>!o)}}>
-          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 11l5-5 5 5"/></svg>
-        </button>
+        <Button type="button" variant="outline" className={"handle h-11 rounded-xl px-4 font-semibold text-primary shadow-sm"+(dockOpen?" riding":"")}
+          aria-expanded={dockOpen} aria-controls="dock" onClick={()=>{if(dockOpen)(document.activeElement as HTMLElement|null)?.blur?.();setDockOpen(o=>!o)}}>
+          Continents<ChevronUpIcon aria-hidden="true"/>
+        </Button>
       )}
       {/* the handle blurs before closing: a focused button inside the list would keep it open (:focus-within) */}
       <Dock ref={dockRef} open={dockOpen&&!paused} onOpen={openDrill} onHover={setHighlight}/>

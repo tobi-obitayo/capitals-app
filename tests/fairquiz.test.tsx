@@ -13,6 +13,7 @@ import {lvl,record,resetProgress} from "../src/progress";
 import {DEFAULT_CFG,lenFor,type QuizCfg,type QuizResult} from "../src/quiz";
 import {countriesIn} from "../src/sets";
 import {clickPointFor} from "./helpers";
+import {endQuiz} from "./quizui";
 
 beforeAll(()=>{
   const noop:any=new Proxy(function(){},{get:(_t,k)=>k==="canvas"?{}:noop,apply:()=>noop,set:()=>true});
@@ -78,7 +79,7 @@ describe("find on the map and mastery",()=>{
   });
   it("tapped wrong and then given up is missed, not unreached",async()=>{
     const done=await play("Mexico");
-    await tap("Canada");click("Give up");
+    await tap("Canada");endQuiz();
     expect(done.mock.calls[0][0].items).toEqual([{k:"Mexico",status:"bad",attempts:1}]);
   });
 });
@@ -104,11 +105,11 @@ describe("a gentler first quiz",()=>{
     expect(screen.getByRole("button",{name:"Start quiz · 54 countries"})).toBeTruthy();
     click("10");click(/Start quiz/);
     const names=()=>[...document.querySelectorAll(".reslist .who b")].map(b=>b.textContent!).sort();
-    click("Give up");
+    endQuiz();
     const first=names();
     expect(first.length).toBe(10);
     expect(first.every(n=>CONT.Africa.some(d=>d.k===n))).toBe(true);
-    click("Try again");click("Give up");
+    click("Try again");endQuiz();
     expect(names()).toEqual(first);
   });
   it("US states have lengths too",()=>{

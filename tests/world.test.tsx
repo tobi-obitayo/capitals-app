@@ -43,7 +43,7 @@ describe("World entry",()=>{
 
   it("the continent list has a World tile",()=>{
     render(<App/>);
-    click("Show continent list");
+    click("Continents");
     fireEvent.click(document.querySelector(".chip.world")!);
     expect(screen.getByText("World Capitals")).toBeTruthy();
   });

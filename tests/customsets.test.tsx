@@ -5,6 +5,7 @@ import App from "../src/App";
 import {dataByName} from "../src/data";
 import {countriesIn} from "../src/sets";
 import {deleteSet,getSets,saveSet,setWithin} from "../src/customSets";
+import {endQuiz,moreOptions} from "./quizui";
 
 beforeAll(()=>{
   const noop:any=new Proxy(function(){},{get:(_t,k)=>k==="canvas"?{}:noop,apply:()=>noop,set:()=>true});
@@ -49,7 +50,7 @@ describe("custom sets (storage)",()=>{
 describe("set maker in the drill modal",()=>{
   function makeSet(name:string,countries:string[]){
     fireEvent.keyDown(window,{key:"4"});
-    click("Make a set");
+    moreOptions();click("Make a set");
     fireEvent.change(screen.getByLabelText("Name"),{target:{value:name}});
     for(const c of countries)fireEvent.click(screen.getByRole("checkbox",{name:new RegExp("^"+c)}));
     click("Save set");
@@ -58,6 +59,7 @@ describe("set maker in the drill modal",()=>{
   it("is only a quiet link until asked for; nothing is added to the batch list by default",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"4"});
+    moreOptions();
     expect(screen.getByRole("button",{name:"Make a set"})).toBeTruthy();
     expect(screen.queryByRole("group",{name:"Make a set"})).toBeNull();
     expect(document.querySelector("optgroup[label='My sets']")).toBeNull();
@@ -90,8 +92,8 @@ describe("set maker in the drill modal",()=>{
     expect(pick.value).not.toBe("all");
     click("Start quiz · 3 countries");
     expect(screen.getByText("1 / 3")).toBeTruthy();
-    click("Give up");
-    return screen.findByText("You gave up").then(()=>{
+    endQuiz();
+    return screen.findByText("Ended early").then(()=>{
       expect(screen.getByText(/of 3 correct/)).toBeTruthy();
       click("Try again");
       expect(screen.getByText("1 / 3")).toBeTruthy();
@@ -104,7 +106,7 @@ describe("set maker in the drill modal",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"4"});
     expect(screen.getByRole("button",{name:"Start drill · 2 cards"})).toBeTruthy();   // Kenya is not on this map
-    click("Edit “Mixed”");
+    moreOptions();click("Edit “Mixed”");
     fireEvent.click(screen.getByRole("checkbox",{name:/^Cuba/}));
     click("Save changes");
     expect(getSets()[0].items.sort()).toEqual(["Kenya","Panama"]);
@@ -119,7 +121,7 @@ describe("set maker in the drill modal",()=>{
   it("search filters the list, and Save is off until something is picked",()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"4"});
-    click("Make a set");
+    moreOptions();click("Make a set");
     expect((screen.getByRole("button",{name:"Save set"}) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(screen.getByLabelText("Search countries"),{target:{value:"jama"}});
     const boxes=screen.getAllByRole("checkbox");
@@ -132,7 +134,7 @@ describe("set maker in the drill modal",()=>{
   it("tapping the map picks a country on a big screen",async()=>{
     render(<App/>);
     fireEvent.keyDown(window,{key:"4"});
-    click("Make a set");
+    moreOptions();click("Make a set");
     const map=document.querySelector(".right")!;
     // jsdom has no real canvas, so the hit test finds nothing: a tap must simply do nothing and not collapse the form
     fireEvent.pointerDown(map,{clientX:10,clientY:10,pointerId:1});
