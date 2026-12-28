@@ -5,6 +5,7 @@ import {MAX_POINTS,nearestPoint,points,type DailyRound} from "../daily";
 import {record} from "../progress";
 import {useSettings} from "../sets";
 import {finishHint,useHint} from "../hints";
+import {LEVEL,useBack} from "../back";
 import type {World} from "../geo";
 import {buildScene,currentMagnifier,drawFind,hitTest,insetAt,MAX_ZOOM,panelProjection,pickMagnifier,setMagnifier,zoomView,type Scene,type View} from "../map/find";
 import {drawGuess,frameGuess} from "../map/reveal";
@@ -129,6 +130,7 @@ export function FindQuiz({cn,cfg,items,onFinish,onExit,daily}:Props){
   /** the ✕ asks first; the daily keeps its rounds and resumes, so it just closes */
   const [leaving,setLeaving]=useState(false);
   const askLeave=(on:boolean)=>{setLeaving(on);clock.setPaused(on)};
+  useBack(!daily,()=>askLeave(true),LEVEL.inner);
 
   const target=order[idx.current] as Country|undefined;
   const noun=nounOf(cn).one;

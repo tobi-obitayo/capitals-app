@@ -10,6 +10,7 @@ import{lvlFill}from"../map/mini";
 import{deleteSet,getSet,saveSet,setWithin,useCustomSets,type CustomSet}from"../customSets";
 import type{Prefs}from"../prefs";
 import{finishHint,useHint}from"../hints";
+import{LEVEL,useBack}from"../back";
 import{BottomDrawer}from"./Drawer";
 import{DrillMap}from"./DrillMap";
 import{FlagImg}from"./FlagImg";
@@ -314,6 +315,10 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
   const inMaker=maker?new Set(maker.picked):null;
 
   const setupMap=mobile&&screen==="setup";
+  // the back gesture: the set maker, then the settings sheet, then a round, and only then the continent
+  useBack(screen!=="setup",()=>setScreen("setup"),LEVEL.inner);
+  useBack(setupMap&&settingsOpen,()=>{setSettingsOpen(false);setMaker(null)},LEVEL.sheet);
+  useBack(!!maker,()=>setMaker(null),LEVEL.ask);
   const startLabel=tab==="learn"
     ?`Start drill · ${learnCount} cards`
     :`Start quiz · ${quizCount} ${noun.many}`;

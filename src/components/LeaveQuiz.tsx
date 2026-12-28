@@ -1,4 +1,5 @@
 import {useId,useRef} from "react";
+import {LEVEL,useBack} from "../back";
 import {Button} from "./ui/button";
 import {closedByFor,useDialogElement,useModalDialog} from "./useModalDialog";
 
@@ -18,6 +19,7 @@ export function LeaveQuiz({answered,total,onKeep,onResults,onLeave}:Props){
   const {ref,setRef}=useDialogElement();
   // Esc, back and a tap outside all mean "keep going"
   useModalDialog(ref,{open:true,onClose:onKeep,dismissible:true,lightDismiss:true,initialFocus:()=>keepRef.current});
+  useBack(true,onKeep,LEVEL.ask);
   return(
     <dialog ref={setRef} aria-labelledby={titleId} aria-describedby={descId}
       className="m-auto w-[calc(100%-2rem)] max-w-sm gap-5 rounded-2xl border border-border bg-background p-6 text-foreground shadow-lg outline-none open:grid backdrop:bg-black/50"

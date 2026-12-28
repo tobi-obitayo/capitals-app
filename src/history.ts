@@ -93,6 +93,17 @@ export function recordRun(r:QuizResult,at=Date.now()):Comparison{
   return cmp;
 }
 
+/** add runs from a restored backup, newest first and never twice; returns how many of them were new and kept */
+export function mergeHistory(more:readonly QuizRun[]):number{
+  const id=(r:QuizRun)=>`${r.at}|${quizKey(r)}`;
+  const have=new Set(runs.map(id));
+  const fresh=more.filter(r=>!have.has(id(r))&&!!have.add(id(r)));
+  if(!fresh.length)return 0;
+  runs=[...runs,...fresh].sort((a,b)=>b.at-a.at).slice(0,MAX_RUNS);
+  save();emit();
+  return fresh.filter(r=>runs.includes(r)).length;
+}
+
 /* ---------- summaries for the History tab (pure: pass the runs in) ---------- */
 
 export const pctOf=(r:Pick<QuizRun,"ok"|"n">)=>r.n?Math.round(r.ok/r.n*100):0;

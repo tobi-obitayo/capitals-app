@@ -1,5 +1,6 @@
 import {useEffect,useId,useRef,useState} from "react";
 import {toast} from "sonner";
+import {LEVEL,useBack} from "../back";
 import {resetProgress} from "../progress";
 import {clearHistory} from "../history";
 import {Button} from "./ui/button";
@@ -29,6 +30,8 @@ export function ResetProgressDialog({open,onOpenChange}:Props){
     // the safe action gets focus, not the destructive one
     initialFocus:()=>cancelRef.current,
   });
+
+  useBack(open,()=>onOpenChange(false),LEVEL.ask);
 
   useEffect(()=>{
     if(!open)setValue("");

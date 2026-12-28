@@ -1,6 +1,7 @@
 import {useEffect,useReducer,useRef,useState} from "react";
 import {US,type Country,type Scope} from "../data";
 import {record} from "../progress";
+import {LEVEL,useBack} from "../back";
 import {useQuizClock,type ItemResult,type QuizCfg,type QuizClock,type QuizResult} from "../quiz";
 import {AUTO_ADVANCE_MS,autoMatches,checkAnswer,shuffle} from "../util";
 import {MapIcon} from "lucide-react";
@@ -74,6 +75,7 @@ export function CapitalQuiz({cn,cfg,items,showMap,onShowMap,onFinish,onExit}:Pro
 
   const [leaving,setLeaving]=useState(false);
   const askLeave=(on:boolean)=>{setLeaving(on);clock.setPaused(on)};
+  useBack(true,()=>askLeave(true),LEVEL.inner);
 
   const q=order[i] as Country|undefined;
   const answer=q?(flags?q.k:q.c):"";

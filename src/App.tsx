@@ -7,6 +7,7 @@ import {quizKindFor,type QuizCfg,type QuizResult} from "./quiz";
 import type {Topic} from "./progress";
 import {loadPrefs,savePrefs,type Prefs} from "./prefs";
 import {finishHint,useHint} from "./hints";
+import {LEVEL,useBack} from "./back";
 import {loadWorld50} from "./geo";
 import {WorldMap,type View} from "./components/WorldMap";
 import {Dock} from "./components/Dock";
@@ -91,6 +92,8 @@ export default function App(){
   },[dockOpen]);
   const inset=dockOpen?dockH+16+52:0;   // the list, its margin, and the button riding on top
 
+  /** blurs first: a focused button inside the list would keep it open (:focus-within) */
+  const closeDock=()=>{(document.activeElement as HTMLElement|null)?.blur?.();setDockOpen(false)};
   const closeAll=()=>{setPanelOpen(false);setDockOpen(false)};
   const openDrill=useCallback((cn:Scope,topic?:Topic)=>{
     if(cn===WORLD&&!worldUnlocked())return;   // World opens at 80% mastered or via the hidden circle
@@ -134,6 +137,12 @@ export default function App(){
 
   /** back from a quiz to its continent; a practice mix under a still-locked World goes back to the map */
   const toDrill=(cn:Scope)=>setOverlay(cn===WORLD&&!worldUnlocked()?null:{t:"drill",cn});
+
+  /* the back gesture: a running quiz asks first (it handles that itself), results go to their continent, the rest to the map */
+  useBack(overlay!==null,()=>setOverlay(null));
+  useBack(overlay?.t==="results",()=>{if(overlay?.t==="results")toDrill(overlay.cn)},LEVEL.inner);
+  useBack(panelOpen,()=>setPanelOpen(false));
+  useBack(dockOpen,()=>closeDock());
 
   /** History tab: quiz the countries missed most, under their continent when they share one */
   const practice=useCallback((topic:Topic,names:string[])=>{
@@ -243,11 +252,10 @@ export default function App(){
       {continentHint&&!paused&&!dockOpen&&!panelOpen&&!country&&<div className="hint">Tap a continent to begin</div>}
       {!paused&&(
         <Button type="button" variant="outline" className={"handle h-11 rounded-xl px-4 font-semibold text-primary shadow-sm"+(dockOpen?" riding":"")}
-          aria-expanded={dockOpen} aria-controls="dock" onClick={()=>{if(dockOpen)(document.activeElement as HTMLElement|null)?.blur?.();setDockOpen(o=>!o)}}>
+          aria-expanded={dockOpen} aria-controls="dock" onClick={()=>dockOpen?closeDock():setDockOpen(true)}>
           Continents<ChevronUpIcon aria-hidden="true"/>
         </Button>
       )}
-      {/* the handle blurs before closing: a focused button inside the list would keep it open (:focus-within) */}
       <Dock ref={dockRef} open={dockOpen&&!paused} onOpen={openDrill} onHover={setHighlight}/>
 
       {overlay?.t==="drill"&&(

@@ -1,6 +1,7 @@
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from "react";
 import {geoContains} from "d3";
 import {ChevronLeftIcon,ChevronRightIcon} from "lucide-react";
+import {LEVEL,useBack} from "../back";
 import {dataByName} from "../data";
 import {MAX_POINTS,type DailyRound} from "../daily";
 import {useWorld50} from "./DrillMap";
@@ -23,6 +24,7 @@ function useMobile(){
 export function DailyReview({day,rounds,i,onRound,onBack}:{
   day:number;rounds:readonly DailyRound[];i:number;onRound:(i:number)=>void;onBack:()=>void;
 }){
+  useBack(true,onBack,LEVEL.inner);
   const mobile=useMobile();
   const world=useWorld50("World");
   const r=rounds[i],c=dataByName[r.k],city=c?.c??r.k;
