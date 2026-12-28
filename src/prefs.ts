@@ -11,6 +11,8 @@ export interface Prefs{
   dir:"c2k"|"k2c";
   /** what Learn covers: all, random 10, weakest 10, a region, a set of 10, or one of your own sets (`u:<id>`) */
   batch:string;
+  /** drills: a missed card comes back later in the same round */
+  repeat:boolean;
   /** what a quiz covers: every country, or the id of one of your own sets */
   quizSet:string;
   /** how many of those a quiz asks */
@@ -20,7 +22,7 @@ export interface Prefs{
   quizMap:boolean;
 }
 const KEY="capitals.prefs.v1";
-const DEFAULT:Prefs={topic:"capitals",tab:"learn",mi:0,dir:"c2k",batch:"all",quizSet:"all",quizLen:0,cfg:DEFAULT_CFG,quizMap:true};
+const DEFAULT:Prefs={topic:"capitals",tab:"learn",mi:0,dir:"c2k",batch:"all",repeat:true,quizSet:"all",quizLen:0,cfg:DEFAULT_CFG,quizMap:true};
 
 export function loadPrefs():Prefs{
   try{

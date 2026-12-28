@@ -136,7 +136,7 @@ describe("learn and quiz",()=>{
     await tapState(wrong);
     expect(screen.getByRole("status").textContent).toBe(`That's ${wrong}. Keep looking.`);
     expect(document.querySelector(".qh-target")!.textContent).toBe(cap);
-    click("Give up");click("Quiz settings");
+    click("Give up");click("Back to United States");
     click("The state");click(/Start quiz/);
     expect(stateByName[document.querySelector(".qh-target")!.textContent!]).toBeTruthy();
   });

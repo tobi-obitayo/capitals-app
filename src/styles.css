@@ -124,6 +124,8 @@ dialog.modal[open]{display:flex}
 @media(max-width:900px){
   .mbody{grid-template-columns:1fr;grid-template-rows:minmax(160px,34%) 1fr}
   .mbody.compact-map{grid-template-rows:120px 1fr}
+  .mbody.drill:not(.hide-map){grid-template-rows:minmax(96px,min(34%,100% - 565px)) minmax(0,1fr)}
+  .mbody.drill .row2{grid-template-columns:1fr 1fr}
   .mbody.hide-map{grid-template-rows:1fr}
   .mbody.setup-map{grid-template-rows:1fr}
   .mbody.setup-map .right{order:0;border-bottom:0}
@@ -144,6 +146,17 @@ dialog.modal[open]{display:flex}
   .setup-cta .btn{flex:1;margin:0}
   .setup-cta .setup-gear{flex:none;background:rgba(255,255,255,.96)}
   .mbody.setup-map .mlegend{bottom:calc(128px + env(safe-area-inset-bottom))}
+}
+
+/* short phones: a drill round fits under the map strip */
+@media(max-width:900px) and (max-height:700px){
+  .mbody.drill .left{padding-top:12px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  .mbody.drill .run-top{margin-bottom:4px}
+  .mbody.drill .q{margin-bottom:10px}
+  .mbody.drill .q .tag{margin-bottom:4px}
+  .mbody.drill .q h3{font-size:26px;margin-top:2px}
+  .mbody.drill .opts{gap:8px}
+  .mbody.drill .opt{padding-top:10px;padding-bottom:10px}
 }
 
 /* phone with the keyboard up: tighter spacing so the answer box, Check and Skip / Give up all fit */
@@ -442,7 +455,7 @@ body.chrome-idle .float,body.chrome-idle .handle,body.chrome-idle .hint,body.chr
 .res-wrap .reslist{flex:1 1 0;min-height:72px;overflow-y:auto;margin:6px -8px 12px;padding:0 8px;scrollbar-width:thin;scrollbar-color:#D5DBE3 transparent;-webkit-overflow-scrolling:touch}
 .res-wrap .reslist ul{margin:0}
 .res-actions{flex:none;display:flex;flex-direction:column;gap:8px}
-.res-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.res-row{display:grid;grid-template-columns:2fr 3fr;gap:8px}
 .res-row .btn{padding:10px 6px;font-size:14px;min-height:44px}
 @media(max-width:900px){
   .res-sum .pct{font-size:44px}

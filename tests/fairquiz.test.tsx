@@ -125,7 +125,7 @@ describe("not reached is not missed",()=>{
     {k:"Cuba",status:"unseen",attempts:0},{k:"Panama",status:"unseen",attempts:0}]};
   it("results list it apart, and Review missed leaves it out",()=>{
     const review=vi.fn();
-    render(<QuizResults result={result} onRetry={()=>{}} onReview={review} onSetup={()=>{}} onClose={()=>{}}/>);
+    render(<QuizResults result={result} onRetry={()=>{}} onReview={review} onBack={()=>{}} backTo="North America"/>);
     expect(screen.getByText("25%")).toBeTruthy();
     for(const n of ["Missed (1)","Got it (1)","Not reached (2)"])expect(screen.getByRole("button",{name:n})).toBeTruthy();
     click("Not reached (2)");

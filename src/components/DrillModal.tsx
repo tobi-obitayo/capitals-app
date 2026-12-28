@@ -24,6 +24,15 @@ const MOBILE_MQ="(max-width:900px)";
 const SETUP_CTA_PAD=140;
 /** the US has no Capitals / Flags switch, so its bar is one row */
 const US_CTA_PAD=82;
+/** a missed card comes back this many cards later (or at the end), and at most this many times */
+const REPEAT_GAP=4;
+const MAX_REPEATS=2;
+const REPEAT_INFO=(
+  <>
+    <p>A card you miss comes back a few cards later, up to twice, until you get it right.</p>
+    <p className="mt-2">Only your first answer counts towards your score and your progress.</p>
+  </>
+);
 const SPELL_INFO=(
   <>
     <p><b className="text-foreground">On:</b> small typos and missing accents are forgiven. Press Enter to check.</p>
@@ -155,14 +164,29 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
     optPlan.current=flagsOn&&mi===1?sh.map(makeOpts):[];
     setQueue(sh);setI(0);setRes([]);resetCard(sh[0],0);setScreen("run");setMapFocus(false);setSettingsOpen(false);
   };
-  const mark=(ok:boolean)=>{if(!q)return;setRes(r=>[...r,{it:q,ok}]);record(q.k,ok,topic)};
-  const next=()=>{
-    if(i+1>=queue.length){setScreen("done");return}
-    setI(i+1);resetCard(queue[i+1],i+1);
+  /** this card was missed earlier in the round and is back for another go */
+  const again=!!q&&queue.indexOf(q)<i;
+  /** how many different cards have come up, this one included */
+  const seen=new Set(queue.slice(0,i+1)).size,total=new Set(queue).size;
+  /** note the answer; returns the queue, with the card put back in if it was missed */
+  const mark=(ok:boolean):Country[]=>{
+    if(!q)return queue;
+    if(!again){setRes(r=>[...r,{it:q,ok}]);record(q.k,ok,topic)}
+    if(ok||!prefs.repeat||queue.filter(c=>c===q).length>MAX_REPEATS)return queue;
+    const at=Math.min(i+REPEAT_GAP,queue.length);
+    const opt=optPlan.current;
+    if(opt.length)opt.splice(at,0,shuffle(opt[i]));
+    const longer=[...queue.slice(0,at),q,...queue.slice(at)];
+    setQueue(longer);
+    return longer;
+  };
+  const next=(list=queue)=>{
+    if(i+1>=list.length){setScreen("done");return}
+    setI(i+1);resetCard(list[i+1],i+1);
     if(mi===2){keepTyping(true);requestAnimationFrame(()=>keepTyping(false))}
   };
   const flip=()=>{if(mi===0&&!flipped)setFlipped(true)};
-  const gradeFlash=(ok:boolean)=>{finishHint("grade");mark(ok);next()};
+  const gradeFlash=(ok:boolean)=>{finishHint("grade");next(mark(ok))};
   const choose=(o:string)=>{if(sel!==null||!q)return;setSel(o);mark(o===answerOf(q))};
   const accepted=q?(flagsOn||!c2k?[q.k,...q.ak]:[q.c,...q.ac]):[];
   const gradeTyped=()=>{
@@ -182,14 +206,17 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
     if(!cfg.spell&&!fb&&autoMatches(accepted,e.target.value))gradeTyped();
   };
 
+  /** multiple choice: the picked option is the answer */
+  const right=sel!==null&&!!q&&sel===answerOf(q);
+
   // show the green "correct" state briefly, then move on while keeping the keyboard up
   const nextRef=useRef<()=>void>(()=>{});
-  nextRef.current=next;
+  nextRef.current=()=>next();
   useEffect(()=>{
-    if(screen!=="run"||mi!==2||!fb?.ok)return;
+    if(screen!=="run"||!(mi===2?fb?.ok:mi===1&&right))return;
     const t=setTimeout(()=>nextRef.current(),AUTO_ADVANCE_MS);
     return()=>clearTimeout(t);
-  },[screen,mi,fb]);
+  },[screen,mi,fb,right]);
 
   useEffect(()=>{
     if(screen==="run"&&mi===2&&!fb)keepTyping(false);
@@ -342,6 +369,7 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
         // phones: flag rounds have no map at all, so the flag and the answer controls fit without scrolling
         hideMap={screen==="run"&&(mi===2||(mobile&&flagsOn))}
         setupMap={setupMap}
+        drill={screen==="run"&&mi!==2}
         right={
           <DrillMap cn={cn} fill={fill} hl={hl} showLegend={screen!=="run"} bottomPad={setupMap?us?US_CTA_PAD:SETUP_CTA_PAD:0}
             onTap={!mobile&&screen==="setup"&&!maker?()=>setMapFocus(true):undefined}
@@ -391,11 +419,12 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
           <>
             <div className="run-top">
               <button className="btn plain" onClick={()=>setScreen("setup")}>← Exit</button>
-              <div className="prog"><i style={{width:`${i/queue.length*100}%`}}/></div>
-              <span className="count">{i+1} / {queue.length}</span>
+              <div className="prog"><i style={{width:`${(again?seen:seen-1)/total*100}%`}}/></div>
+              <span className="count">{seen} / {total}</span>
             </div>
             <div className="q">
-              {q.r&&q.cn==="Africa"&&<span className="tag">{q.r} Africa</span>}
+              {again&&<span className="tag">Missed earlier</span>}
+              {!again&&q.r&&q.cn==="Africa"&&<span className="tag">{q.r} Africa</span>}
               {flagShown?(
                 <>
                   <div className="kind">Which country's flag is this?</div>
@@ -417,13 +446,12 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
                     ?(flagPick?<FlagImg k={q.k} alt={q.k} className="w-[min(60%,240px)] ring-white/40"/>:answerOf(q))
                     :"Tap to reveal"}
                 </button>
-                {flipped&&gradeHint&&<p className="mt-3 mb-0 text-center text-sm text-muted-foreground">Did you know it?</p>}
-                {flipped&&(
-                  <div className="row2" style={{marginTop:12}}>
+                {gradeHint&&<p style={{visibility:flipped?"visible":"hidden"}} className="mt-3 mb-0 text-center text-sm text-muted-foreground">Did you know it?</p>}
+                {/* always there, so nothing moves when the card is turned */}
+                  <div className="row2" style={{marginTop:12,visibility:flipped?"visible":"hidden"}}>
                     <button className="btn bad" onClick={()=>gradeFlash(false)}>Missed<span className="kbd-only"><kbd>←</kbd></span></button>
-                    <button className="btn ok" autoFocus onClick={()=>gradeFlash(true)}>Got it<span className="kbd-only"><kbd>→</kbd></span></button>
+                    <button className="btn ok" ref={el=>{if(el&&flipped){el.focus({preventScroll:true});el.scrollIntoView({block:"nearest"})}}} onClick={()=>gradeFlash(true)}>Got it<span className="kbd-only"><kbd>→</kbd></span></button>
                   </div>
-                )}
               </>
             )}
 
@@ -459,7 +487,9 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
                     })}
                   </div>
                 )}
-                {sel!==null&&<button className="btn" ref={el=>{if(el){el.focus({preventScroll:true});el.scrollIntoView({block:"nearest"})}}} style={{marginTop:12}} onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>}
+                {/* a right answer moves on by itself; the space is always kept, so the options never shift */}
+                <button className="btn" ref={el=>{if(el&&sel!==null&&!right){el.focus({preventScroll:true});el.scrollIntoView({block:"nearest"})}}}
+                  style={{marginTop:12,visibility:sel!==null&&!right?"visible":"hidden"}} onClick={()=>next()}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
               </>
             )}
 
@@ -476,14 +506,14 @@ export function DrillModal({cn,prefs,setPrefs,onClose,onOpenUs,onStartQuiz}:Prop
                   </div>
                 )}
                 {fb
-                  ?<button type="button" className="btn next-btn" ref={el=>el?.scrollIntoView({block:"nearest"})} onClick={next}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
+                  ?<button type="button" className="btn next-btn" ref={el=>el?.scrollIntoView({block:"nearest"})} onClick={()=>next()}>{i+1>=queue.length?"Finish":"Next"}<span className="kbd-only"><kbd>↵</kbd></span></button>
                   :cfg.spell&&<button type="submit" className="btn">Check<span className="kbd-only"><kbd>↵</kbd></span></button>}
               </form>
             )}
           </>
         )}
 
-        {screen==="done"&&<LearnDone res={res} topic={topic} onMissed={bad=>startRun(bad)} onRetry={()=>startRun(queue)} onNew={()=>setScreen("setup")} onClose={onClose}/>}
+        {screen==="done"&&<LearnDone res={res} topic={topic} onMissed={bad=>startRun(bad)} onRetry={()=>startRun(res.map(r=>r.it))} onNew={()=>setScreen("setup")} onClose={onClose}/>}
       </ModalShell>
 
       {setupMap&&(
@@ -570,6 +600,12 @@ function LearnSetup({cn,topic,prefs,set,userSets,onMaker,onStart}:{
           options={flagsOn
             ?[{value:"c2k",label:"Flag → Country"},{value:"k2c",label:"Country → Flag"}]
             :[{value:"c2k",label:`${noun.One} → Capital`},{value:"k2c",label:`Capital → ${noun.One}`}]}/>
+      </Field>
+      <Field label="Missed cards" info={REPEAT_INFO}>
+        <div className="toggle-row">
+          <Switch on={prefs.repeat} onChange={v=>set({repeat:v})} label="Bring missed cards back"/>
+          <span>Bring missed cards back</span>
+        </div>
       </Field>
       <button className="btn" autoFocus onClick={onStart}>Start drill · {count} cards</button>
     </>

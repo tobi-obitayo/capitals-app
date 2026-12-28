@@ -148,7 +148,7 @@ async function main(){
     await shot(page,"09-flag-choice","Flag to country, multiple choice");
     await page.locator(".opt").last().click();   // answer with the 4th option: the layout must not scroll
     await pause(500);
-    await shot(page,"09b-flag-choice-answered","After answering with option 4 (nothing should move)");
+    await shot(page,"09b-flag-choice-answered","After answering with option 4 (nothing should move; a right answer moves on by itself)");
     await ctx.close();
   }
   {

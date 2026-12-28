@@ -266,8 +266,8 @@ export default function App(){
         <QuizResults result={overlay.result} cmp={overlay.cmp}
           onRetry={()=>startQuiz(overlay.cn,overlay.result.cfg,overlay.result.items.map(i=>itemByName(overlay.cn,i.k)!))}
           onReview={missed=>startQuiz(overlay.cn,overlay.result.cfg,missed)}
-          onSetup={()=>{setPrefs({...prefs,tab:"quiz",cfg:overlay.result.cfg});toDrill(overlay.cn)}}
-          onClose={()=>setOverlay(null)}/>
+          backTo={overlay.cn===WORLD&&!worldUnlocked()?"map":overlay.cn}
+          onBack={()=>toDrill(overlay.cn)}/>
       )}
     </>
   );

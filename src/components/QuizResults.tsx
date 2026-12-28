@@ -16,8 +16,9 @@ interface Props{
   cmp?:Comparison;
   onRetry:()=>void;
   onReview:(missed:Country[])=>void;
-  onSetup:()=>void;
-  onClose:()=>void;
+  /** back to the continent (or the map, for a practice mix under a locked World) */
+  onBack:()=>void;
+  backTo:string;
 }
 
 const REASON={done:"Quiz complete",time:"Time's up",giveup:"You gave up"} as const;
@@ -49,7 +50,7 @@ const LEGEND_H=44;
 const MOBILE_MQ="(max-width:900px)";
 
 /** Percentage, every answer (missed first) and the map in green and red; countries the quiz never got to are grey, not missed. */
-export function QuizResults({result,cmp,onRetry,onReview,onSetup,onClose}:Props){
+export function QuizResults({result,cmp,onRetry,onReview,onBack,backTo}:Props){
   const {ok,total,pct}=score(result);
   const missed=result.items.filter(i=>i.status==="bad");
   const groups=GROUPS.map(g=>({...g,items:result.items.filter(i=>i.status===g.id)})).filter(g=>g.items.length>0);
@@ -93,7 +94,7 @@ export function QuizResults({result,cmp,onRetry,onReview,onSetup,onClose}:Props)
   const shown=groups.find(g=>g.id===tab)??groups[0];
 
   return(
-    <ModalShell title={`${result.cn} · ${kindName}`} sub="Results" onClose={onClose}
+    <ModalShell title={`${result.cn} · ${kindName}`} sub="Results" onClose={onBack}
       right={(
         <DrillMap cn={result.cn} fill={fill} hl={null} emph={hover?.k??null}
           bottomPad={unseen&&result.cn!==US&&matchMedia(MOBILE_MQ).matches?LEGEND_H:0}
@@ -133,8 +134,7 @@ export function QuizResults({result,cmp,onRetry,onReview,onSetup,onClose}:Props)
           )}
           <div className="res-row">
             <button className="btn ghost" autoFocus={missed.length===0} onClick={onRetry}>Try again</button>
-            <button className="btn ghost" onClick={onSetup}>Quiz settings</button>
-            <button className="btn plain" onClick={onClose}>Back to map</button>
+            <button className="btn ghost" onClick={onBack}>Back to {backTo}</button>
           </div>
         </div>
       </div>
