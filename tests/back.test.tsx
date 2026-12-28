@@ -95,6 +95,21 @@ describe("the back gesture",()=>{
     history.forward();await settle();await settle();
     expect(depth()).toBe(0);
   });
+  it("a slow phone: our own step back arriving late does not close the screen opened since",async()=>{
+    drill();await settle();
+    const go=history.go.bind(history);
+    const slow=vi.spyOn(history,"go").mockImplementation(n=>{setTimeout(()=>go(n),1300)});
+    try{
+      click("Close");await settle();
+      fireEvent.keyDown(window,{key:"2"});
+      await act(async()=>{await new Promise(r=>setTimeout(r,1500))});
+      expect(slow).toHaveBeenCalledTimes(1);
+      expect(heading("Europe Capitals")).toBeTruthy();
+      expect(depth()).toBe(1);
+    }finally{slow.mockRestore()}
+    await back();
+    expect(heading("Europe Capitals")).toBeNull();
+  });
   it("without a tap no entry is added, as browsers would skip it; the next tap adds it",async()=>{
     const active={isActive:false};
     Object.defineProperty(navigator,"userActivation",{value:active,configurable:true});

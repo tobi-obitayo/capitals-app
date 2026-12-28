@@ -20,16 +20,18 @@ const mayPush=()=>{const a=(navigator as {userActivation?:{isActive:boolean}}).u
 
 /** how many entries deep we are, as far as we have been told (history moves are asynchronous) */
 let depth=0;
-/** we asked the browser to go back ourselves: the popstate that follows is not the player's */
-let moving=0;
+/**
+ * We asked the browser to go back ourselves: the next popstate is not the player's, however long it takes. (Giving up on
+ * it after a while would be wrong: a phone busy loading the map can be seconds late, and that would close a new screen.)
+ */
+let moving=false;
 
 const sync=()=>{
   if(moving)return;
   depth=depthNow();
   const want=layers.length;
   if(want<depth){
-    // no popstate within a second: the entries are gone, so just correct the count
-    moving=window.setTimeout(()=>{moving=0;if(depthNow()>layers.length)history.replaceState({...history.state,capDepth:layers.length},"");sync()},1000);
+    moving=true;
     history.go(want-depth);
     return;
   }
@@ -47,7 +49,7 @@ if(typeof window!=="undefined"){
   window.addEventListener("popstate",()=>{
     const was=depth;
     depth=depthNow();
-    if(moving){window.clearTimeout(moving);moving=0;syncSoon();return}
+    if(moving){moving=false;syncSoon();return}
     // forward into an entry whose screen has been closed: sync steps back out of it
     if(depth<was)flushSync(()=>layers.at(-1)?.close());
     syncSoon();
